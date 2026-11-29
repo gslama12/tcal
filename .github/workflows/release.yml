@@ -1,0 +1,84 @@
+name: Release
+
+# Pushing a tag like v1.2.3 publishes that commit to PyPI (as tcal-tui) and
+# makes a GitHub release. The version in pyproject.toml must match the tag,
+# and the tagged commit must be on main. A version on PyPI can never be
+# replaced, so a broken release is fixed with a new version, not by re-tagging.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # all branches, so the tag can be checked against origin/main
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Tag is on main and matches pyproject.toml
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
+          version="$(uv version --short)"
+          [ "v$version" = "$GITHUB_REF_NAME" ] \
+            || { echo "::error::tag $GITHUB_REF_NAME, pyproject.toml says $version"; exit 1; }
+
+      # Same checks as tests.yml: never publish what CI would reject
+      - run: uv python install 3.12
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run mypy
+      - run: uv run pytest -q
+
+      - run: uv build
+
+      # The wheel, installed on its own, outside the checkout: the
+      # distribution is tcal-tui, but the command must still be `tcal`
+      - name: Smoke test the wheel
+        run: uv run --isolated --no-project --with dist/*.whl -- tcal --help
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # Must match the pending publisher on PyPI; a required reviewer on this
+    # environment turns every upload into one click of approval
+    environment:
+      name: pypi
+      url: https://pypi.org/project/tcal-tui/
+    permissions:
+      id-token: write # trusted publishing: no API token stored anywhere
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
