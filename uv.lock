@@ -2182,7 +2182,7 @@ wheels = [
 ]
 
 [[package]]
-name = "tcal"
+name = "tcal-tui"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
@@ -2206,12 +2206,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "caldav", specifier = ">=1.4.0" },
+    { name = "caldav", specifier = ">=1.4.0,<4" },
     { name = "click", specifier = ">=8.1.8" },
-    { name = "icalendar", specifier = ">=6.0.0" },
+    { name = "icalendar", specifier = ">=6.0.0,<8" },
     { name = "keyring", specifier = ">=25.0.0" },
     { name = "python-dateutil", specifier = ">=2.9.0.post0" },
-    { name = "textual", specifier = ">=6.1.0" },
+    { name = "textual", specifier = ">=6.1.0,<9" },
 ]
 
 [package.metadata.requires-dev]

@@ -1,19 +1,41 @@
 [project]
-name = "tcal"
+# "tcal" is taken on PyPI by an unrelated project, so the distribution is
+# tcal-tui; the import package and the command both stay `tcal`.
+name = "tcal-tui"
 version = "0.1.0"
 description = "A minimal, keyboard-based TUI calendar that syncs with iCloud."
 requires-python = ">=3.11"
 authors = [{ name = "Georg Slamanig" }]
 license = "MIT"
 readme = "README.md"
+keywords = ["calendar", "tui", "terminal", "icloud", "caldav", "vim", "textual"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Office/Business :: Scheduling",
+]
+# Upper bounds only on the majors most likely to break the app: users install
+# from PyPI without uv.lock, so a new major would reach them untested. Raise a
+# bound after testing against the new major.
 dependencies = [
-    "caldav>=1.4.0",
+    "caldav>=1.4.0,<4",
     "click>=8.1.8",
-    "icalendar>=6.0.0",
+    "icalendar>=6.0.0,<8",
     "keyring>=25.0.0",
     "python-dateutil>=2.9.0.post0",
-    "textual>=6.1.0",
+    "textual>=6.1.0,<9",
 ]
+
+[project.urls]
+Homepage = "https://github.com/gslama12/tcal"
+Documentation = "https://gslama12.github.io/tcal/"
+Repository = "https://github.com/gslama12/tcal"
+Issues = "https://github.com/gslama12/tcal/issues"
 
 [project.scripts]
 tcal = "tcal.__main__:main"
@@ -34,6 +56,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["tcal"]
+
+# Without this the sdist ships the whole repo (docs site, tests, scripts)
+[tool.hatch.build.targets.sdist]
+include = ["/tcal", "/README.md", "/LICENSE"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

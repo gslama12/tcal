@@ -1,14 +1,15 @@
 # tcal
 
 [![Docs](https://img.shields.io/badge/docs-tcal-7AA2F7?style=flat-square&logo=readthedocs&logoColor=white)](https://gslama12.github.io/tcal/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-9ECE6A?style=flat-square)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/tcal-tui?style=flat-square&color=BB9AF7)](https://pypi.org/project/tcal-tui/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-9ECE6A?style=flat-square)](https://github.com/gslama12/tcal/blob/main/LICENSE)
 
 A keyboard-driven calendar for the terminal that syncs with iCloud: vim-like keys, events
 typed in words and a familiar layout. It works offline too: edits are queued and
 synced in the background. Built with [Textual](https://textual.textualize.io/).
 
 <p align="center">
-  <img src="site/docs/public/demo.gif" alt="tcal" width="900">
+  <img src="https://raw.githubusercontent.com/gslama12/tcal/main/site/docs/public/demo.gif" alt="tcal" width="900">
 </p>
 
 ## Features
@@ -30,16 +31,16 @@ synced in the background. Built with [Textual](https://textual.textualize.io/).
 
 ## Install
 
-Needs Python 3.11+, Jet Brains Mono Nerd Font and [uv](https://docs.astral.sh/uv/).
+Needs Python 3.11+ on macOS, Linux or WSL. Published on PyPI as
+[`tcal-tui`](https://pypi.org/project/tcal-tui/) (the name `tcal` was taken);
+the command is still `tcal`.
 
 ```bash
-git clone https://github.com/gslama12/tcal
-cd tcal
-uv tool install .
-tcal --demo  # sample data, no account needed
+uv tool install tcal-tui    # or: pipx install tcal-tui
+tcal --demo                 # sample data, no account needed
 ```
 
-Also check out the [installation guide](https://gslama12.github.io/tcal/guide/installation) and
+Update with `uv tool upgrade tcal-tui` (or `pipx upgrade tcal-tui`). Also check out the [installation guide](https://gslama12.github.io/tcal/guide/installation) and
 [getting started](https://gslama12.github.io/tcal/guide/getting-started).
 
 
@@ -61,7 +62,7 @@ If something doesn't work, `tcal doctor` checks the setup step by step. See
 ## Configuration
 
 Keys, theme, views, sync and subscriptions are set in `~/.config/tcal/config.toml`, on top of the
-[defaults](tcal/default_config.toml). `tcal config edit` opens it, `tcal config check` validates it.
+[defaults](https://github.com/gslama12/tcal/blob/main/tcal/default_config.toml). `tcal config edit` opens it, `tcal config check` validates it.
 
 ```toml
 [theme]
@@ -84,15 +85,17 @@ every key in [Keybindings](https://gslama12.github.io/tcal/guide/keybindings).
 ## Development
 
 ```bash
+git clone https://github.com/gslama12/tcal
+cd tcal
 uv sync
 uv run tcal --demo
 uv run pytest -q
 uv run ruff check && uv run ruff format --check && uv run mypy
 ```
 
-Tests need no network or keyring. Architecture and decisions are in [docs/PLAN.md](docs/PLAN.md).
+Tests need no network or keyring. Architecture and decisions are in [docs/PLAN.md](https://github.com/gslama12/tcal/blob/main/docs/PLAN.md).
 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/gslama12/tcal/blob/main/LICENSE)

@@ -1,14 +1,24 @@
 # Installation
 
-tcal needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/), and runs
-on macOS, Linux and WSL.
+tcal needs Python 3.11 or newer and runs on macOS, Linux and WSL. It is
+published on PyPI as [`tcal-tui`](https://pypi.org/project/tcal-tui/), because
+the name `tcal` was already taken there. The command you run is still `tcal`.
 
-```bash
-uv tool install git+https://github.com/gslama12/tcal
+::: code-group
+
+```bash [uv]
+uv tool install tcal-tui
 tcal --demo
 ```
 
-That puts `tcal` on your `PATH` in an environment of its own. `--demo` starts it
+```bash [pipx]
+pipx install tcal-tui
+tcal --demo
+```
+
+:::
+
+Either puts `tcal` on your `PATH` in an environment of its own. `--demo` starts it
 with sample data, no account needed. For your own calendars, go on with
 [iCloud setup](/guide/icloud).
 
@@ -22,8 +32,24 @@ Below 120 columns the sidebar hides itself; `b` shows it and keeps it.
 
 ## Updating
 
+::: code-group
+
+```bash [uv]
+uv tool upgrade tcal-tui
+```
+
+```bash [pipx]
+pipx upgrade tcal-tui
+```
+
+:::
+
+If you installed tcal from git before it was on PyPI, swap that install for
+the PyPI one. Your config and calendars stay where they are:
+
 ```bash
-uv tool upgrade tcal
+uv tool uninstall tcal
+uv tool install tcal-tui
 ```
 
 ## From source
