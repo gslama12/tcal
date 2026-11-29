@@ -1,7 +1,7 @@
 # tcal
 
 [![Docs](https://img.shields.io/badge/docs-tcal-7AA2F7?style=flat-square&logo=readthedocs&logoColor=white)](https://gslama12.github.io/tcal/)
-[![PyPI](https://img.shields.io/pypi/v/tcal-tui?style=flat-square&color=BB9AF7)](https://pypi.org/project/tcal-tui/)
+[![PyPI](https://img.shields.io/pypi/v/tcal-tui.svg?style=flat-square&color=BB9AF7&label=pypi)](https://pypi.org/project/tcal-tui/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-9ECE6A?style=flat-square)](https://github.com/gslama12/tcal/blob/main/LICENSE)
 
 A keyboard-driven calendar for the terminal that syncs with iCloud: vim-like keys, events
