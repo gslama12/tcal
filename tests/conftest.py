@@ -1,4 +1,6 @@
 import logging
+import os
+import time
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -14,9 +16,19 @@ from tcal.providers.fake import FakeProvider
 from tcal.source import StoreSource
 from tcal.store import Store
 from tcal.sync import SyncEngine
+from tcal.tz import local_zone
 from tcal.ui import app as app_module
 from tcal.ui.app import TcalApp
 from tcal.ui.messages import EventSelected, NewEventRequested
+
+# The tests are written against one local zone: the fake provider mixes
+# local-time events with a New York one, so where events land (and which
+# overlap) depends on the machine's zone. Pinned at conftest import, which
+# pytest runs before importing any test module (several compute times at
+# import), so CI in UTC sees what a laptop in Vienna sees.
+os.environ["TZ"] = "Europe/Vienna"
+time.tzset()
+local_zone.cache_clear()
 
 TODAY = date(2026, 11, 18)  # a Wednesday
 
