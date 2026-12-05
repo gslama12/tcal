@@ -10,91 +10,80 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from fractions import Fraction
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from tcal.model import Occurrence
 
-# A span edge: a row / day index, or ``(row, minute)`` so that events whose times
-# overlap count as overlapping even when they round to touching rows.
+# A span edge: a day index, or ``(half row, minute)`` so that events whose times
+# overlap count as overlapping even when they round to touching half rows.
 Edge = TypeVar("Edge", int, tuple[int, int])
 
 ZOOMS = (1, 2, 3, 4, 6, 8)  # rows per hour
 INDENT = 2  # cells per cascade level of overlapping events
 MIN_WIDTH = 4  # narrowest event block; a cluster needing narrower ones collapses
 MINUTES = 24 * 60
+LOWER_HALF, UPPER_HALF = "▄", "▀"  # a block's top / last row it covers only half of
+
+
+def _nearest(x: Fraction) -> int:
+    """``x`` rounded to the nearest integer, ties down."""
+    return math.ceil(x - Fraction(1, 2))
 
 
 @dataclass(frozen=True)
 class TimeScale:
-    """Mapping between minutes after midnight and grid rows.
+    """Mapping between minutes after midnight and grid rows: ``rows_per_hour`` whole
+    rows per hour from midnight (a zoom level), so every hour cell has as many rows.
 
-    Row ``r`` starts at minute ``offset + r * 60 / rows_per_hour``. A minute belongs to
-    the row whose start is nearest (ties: the earlier row), so event edges, hour lines
-    and the cursor all round the same way; 24:00 is the end of the grid. Zoom levels are whole rows per hour aligned
-    to midnight; a fitted scale may be fractional, with ``offset`` (within half a row
-    of 0) aligning a row start to ``day_start``.
+    A minute belongs to the row whose start is nearest (ties: the earlier row), so the
+    cursor, hour labels and now line all round the same way; 24:00 is the end of the
+    grid. Event blocks are placed in half rows (``halves``): their height depends only
+    on their duration.
     """
 
-    rows_per_hour: Fraction | int
-    offset: Fraction | int = 0
-
-    @classmethod
-    def aligned(cls, rows_per_hour: Fraction, minute: int) -> "TimeScale":
-        """The scale whose rows start exactly at ``minute``."""
-        per_row = 60 / rows_per_hour
-        return cls(rows_per_hour, minute - math.floor(minute / per_row + Fraction(1, 2)) * per_row)
-
-    @property
-    def even(self) -> bool:
-        """Whole rows per hour aligned to midnight (a zoom level)."""
-        return self.offset == 0 and Fraction(self.rows_per_hour).denominator == 1
+    rows_per_hour: int
 
     @property
     def per_row(self) -> Fraction:
-        return Fraction(60) / self.rows_per_hour
+        return Fraction(60, self.rows_per_hour)
 
     @property
     def total_rows(self) -> int:
-        return math.ceil((MINUTES - self.offset) / self.per_row)
+        return 24 * self.rows_per_hour
 
     def row_of(self, minute: int) -> int:
         """The row whose start is nearest ``minute`` (24:00: the row after the last)."""
         if minute >= MINUTES:
             return self.total_rows
-        row = math.ceil((minute - self.offset) / self.per_row - Fraction(1, 2))
-        return min(row, self.total_rows - 1)
+        return min(_nearest(minute / self.per_row), self.total_rows - 1)
 
     def minute_of(self, row: int) -> int:
-        """Start minute of ``row`` as shown to the user (``row_of`` round-trips).
+        """Start minute of ``row`` (``row_of`` round-trips)."""
+        return max(0, math.ceil(row * self.per_row))
 
-        Zoom levels use the exact row start; uneven rows snap to the roundest of
-        :00 / :30 / :15 / :05 among the minutes that belong to the row.
+    def halves(self, start: int, end: int) -> tuple[int, int]:
+        """Half rows [top, bottom) of an event block for the minutes [start, end).
+
+        The top is the half row nearest ``start``; the height is the duration in half rows
+        (rounded, at least one row), so it never depends on the start. A block running
+        to 24:00 ends on the grid's last line; near midnight blocks are clipped to the grid.
         """
-        per_row = self.per_row
-        start = self.offset + row * per_row
-        if self.even:
-            return max(0, math.ceil(start))
-        lo = max(start - per_row / 2, Fraction(-1))
-        hi = min(start + per_row / 2, Fraction(MINUTES - 1))
-        for step in (60, 30, 15, 5, 1):
-            first, last = math.floor(lo / step) + 1, math.floor(hi / step)
-            if first <= last:
-                return min(range(first * step, last * step + 1, step), key=lambda m: abs(m - start))
-        return max(0, math.ceil(start))  # unreachable: rows are > 1 minute
+        half = self.per_row / 2
+        last = 2 * self.total_rows
+        height = max(2, _nearest((end - start) / half))
+        if end >= MINUTES:
+            return max(0, last - height), last
+        top = min(_nearest(start / half), last - 2)
+        return top, min(top + height, last)
 
 
 def fit_scale(height: int, start: int, end: int) -> TimeScale:
-    """The scale that shows the minutes [start, end) in exactly ``height`` rows.
-
-    Outside the zoom range the nearest zoom level is used instead (scroll / extra
-    hours above ``start``).
+    """The largest zoom level that shows the minutes [start, end) in ``height`` rows
+    (at least the smallest). Spare rows show the hours around them, or stay empty
+    below 24:00 when the whole day is shorter than ``height``.
     """
-    rows_per_hour = Fraction(height * 60, end - start)
-    if rows_per_hour < ZOOMS[0]:
-        return TimeScale(ZOOMS[0])
-    if rows_per_hour > ZOOMS[-1]:
-        return TimeScale(ZOOMS[-1])
-    return TimeScale.aligned(rows_per_hour, start)
+    fitting = [z for z in ZOOMS if (end - start) * z <= height * 60]
+    return TimeScale(fitting[-1] if fitting else ZOOMS[0])
 
 
 def _greedy(spans: Sequence[tuple[Edge, Edge]], order: Sequence[int]) -> dict[int, int]:
@@ -177,7 +166,8 @@ def minute_in(day: date, moment: datetime) -> int:
 
 @dataclass(frozen=True)
 class Block:
-    """A timed occurrence drawn in day column ``day``, rows [top, bottom)."""
+    """A timed occurrence drawn in day column ``day``, rows [top, bottom): from the lower
+    half of its top row if ``half_top``, to the upper half of its last row if ``half_bottom``."""
 
     occ: Occurrence
     day: int
@@ -187,6 +177,25 @@ class Block:
     col: int = 0  # side by side with events of the same times: column ``col`` of ``cols``
     cols: int = 1
     group: tuple[Occurrence, ...] = ()  # a collapsed cluster: its events (``occ`` first)
+    half_top: bool = False
+    half_bottom: bool = False
+
+    @classmethod
+    def of_halves(cls, occ: Occurrence, day: int, top: int, bottom: int, **kw: Any) -> "Block":
+        """The block over the half rows [top, bottom)."""
+        rows = top // 2, (bottom + 1) // 2
+        return cls(occ, day, *rows, **kw, half_top=top % 2 == 1, half_bottom=bottom % 2 == 1)
+
+    @property
+    def halves(self) -> tuple[int, int]:
+        """The half rows [top, bottom) it covers."""
+        return 2 * self.top + self.half_top, 2 * self.bottom - self.half_bottom
+
+    def partial(self, row: int) -> str:
+        """``"▄"`` / ``"▀"`` if only the lower / upper half of ``row`` is the block's, else ``""``."""
+        if self.half_top and row == self.top:
+            return LOWER_HALF
+        return UPPER_HALF if self.half_bottom and row == self.bottom - 1 else ""
 
     @property
     def occs(self) -> tuple[Occurrence, ...]:
@@ -213,38 +222,34 @@ def layout_blocks(
     """Grid blocks of the timed occurrences, clipped per day and stacked (``cascade``),
     in drawing order (bottom first).
 
-    An event shorter than a row still gets one row; events crossing midnight
-    get one block per day. Events overlap if their rows or their times do (so a
-    30-min overlap shows even when the rows only touch). A cluster with a block
+    Blocks are placed in half rows (``TimeScale.halves``); events crossing midnight
+    get one block per day. Events overlap if their half rows or their times do (so a
+    short overlap shows even when the half rows only touch). A cluster with a block
     narrower than ``MIN_WIDTH`` in a day column ``width`` cells wide becomes one
     block over the whole column (``group``).
     """
     blocks: list[Block] = []
     for i, day in enumerate(days):
-        spans: list[tuple[Occurrence, int, int]] = []
+        spans: list[tuple[Occurrence, int, int]] = []  # (occ, top, bottom) in half rows
         minutes: list[tuple[int, int]] = []
         for occ in occs:
             if is_bar(occ):
                 continue
             start, end = minute_in(day, occ.start), minute_in(day, occ.end)
             if start < end or (start == end and occ.start.date() == day and start < MINUTES):
-                top = scale.row_of(start)
-                spans.append((occ, top, max(top + 1, scale.row_of(end))))
+                spans.append((occ, *scale.halves(start, end)))
                 minutes.append((start, end))
-        rows = [(top, bottom) for _, top, bottom in spans]
-        edges = [
-            ((top, s), (bottom, e)) for (top, bottom), (s, e) in zip(rows, minutes, strict=True)
-        ]
+        edges = [((t, s), (b, e)) for (_, t, b), (s, e) in zip(spans, minutes, strict=True)]
         stacked = cascade(edges)
         for cluster in _clusters(edges):
             if width is not None and any(_width(width, stacked[j]) < MIN_WIDTH for j in cluster):
-                top, bottom = rows[cluster[0]][0], max(rows[j][1] for j in cluster)
+                top, bottom = spans[cluster[0]][1], max(spans[j][2] for j in cluster)
                 group = tuple(sorted((spans[j][0] for j in cluster), key=_by_start))
-                blocks.append(Block(group[0], i, top, bottom, group=group))
+                blocks.append(Block.of_halves(group[0], i, top, bottom, group=group))
                 continue
             for j in cluster:  # in cascade order: the lower block first
                 (occ, top, bottom), (depth, col, cols) = spans[j], stacked[j]
-                blocks.append(Block(occ, i, top, bottom, depth, col, cols))
+                blocks.append(Block.of_halves(occ, i, top, bottom, depth=depth, col=col, cols=cols))
     return blocks
 
 

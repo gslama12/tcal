@@ -24,7 +24,6 @@ makes up/down move the selected event's start or end.
 
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
-from fractions import Fraction
 
 from textual import events
 from textual.binding import Binding
@@ -177,7 +176,7 @@ class TimeGrid(CalendarView):
 
     @property
     def scale(self) -> TimeScale:
-        """Current zoom: a zoom level, or day_start..day_end fitted to the grid."""
+        """Current zoom: the chosen level, or the one that fits day_start..day_end (``fit_scale``)."""
         return TimeScale(self._zoom) if self._zoom else self._fit()
 
     def _fit(self) -> TimeScale:
@@ -185,7 +184,7 @@ class TimeGrid(CalendarView):
         return fit_scale(self._grid_height(), view.day_start, view.day_end)
 
     @property
-    def rows_per_hour(self) -> Fraction | int:
+    def rows_per_hour(self) -> int:
         return self.scale.rows_per_hour
 
     def _strip_rows(self) -> int:
@@ -523,13 +522,13 @@ class TimeGrid(CalendarView):
         else:
             self.tcal.clear_marks()
 
-    def _ladder(self) -> list[tuple[Fraction | int, int | None]]:
-        """Zoom stops ``(rows_per_hour, zoom)``: the levels plus the fit (zoom None).
+    def _ladder(self) -> list[tuple[int, int | None]]:
+        """Zoom stops ``(rows_per_hour, zoom)``: the levels, the fitted one as zoom None.
 
         Levels whose day is shorter than the grid (empty rows below 24:00) are left out.
         """
         height = self._grid_height()
-        stops: dict[Fraction | int, int | None] = {z: z for z in ZOOMS if 24 * z >= height}
+        stops: dict[int, int | None] = {z: z for z in ZOOMS if 24 * z >= height}
         stops[self._fit().rows_per_hour] = None
         return sorted(stops.items())
 
