@@ -80,7 +80,7 @@ async def test_cursor_scrolls_to_early_hours(app: RecordingApp) -> None:
         assert grid.cursor_time == at("00:00")
         lines = text(grid)
         assert lines[4].startswith("00:00")
-        assert any("Early run" in line for line in lines)
+        assert any("Early" in line for line in lines)  # 1.5 rows: one compact line
 
 
 @pytest.mark.usefixtures("quarter_steps")
@@ -94,24 +94,25 @@ async def test_zoom(app: RecordingApp) -> None:
         await pilot.press("minus", "minus")
         assert grid.rows_per_hour == 2  # 1 row/hour would leave empty rows below 24:00
         await pilot.resize_terminal(140, 30)
-        await pilot.press("minus")
-        assert grid.rows_per_hour == 1
+        assert grid.rows_per_hour == 1  # the fit follows the height
         await pilot.press("minus")
         assert grid.rows_per_hour == 1  # lowest zoom
+        await pilot.press("plus")
         await pilot.resize_terminal(140, 60)
-        assert grid.rows_per_hour == 1  # the user's zoom sticks
+        assert grid.rows_per_hour == 2  # the user's zoom sticks
 
 
 async def test_auto_zoom_follows_resize(app: RecordingApp) -> None:
     async with app.run_test(size=SIZE) as pilot:
         grid = app.query_one(TimeGrid)
         assert grid.rows_per_hour == 2
-        for height in (30, 55, 70):
+        for height, rph in ((30, 1), (55, 2), (70, 3)):
             await pilot.resize_terminal(140, height)
             await pilot.pause()
-            # exactly 06:30..24:00: the first grid row starts at 06:30, the last ends at 24:00
-            assert grid.scale.minute_of(grid._top_row()) == 6 * 60 + 30
-            assert grid._top_row() + grid._grid_height() == grid.scale.total_rows
+            assert grid.rows_per_hour == rph  # the largest level that shows 06:30..24:00
+            top, rows = grid._top_row(), grid._grid_height()
+            assert top <= grid.scale.row_of(6 * 60 + 30)  # spare rows show earlier hours
+            assert top + rows >= grid.scale.total_rows  # down to 24:00
         await pilot.resize_terminal(140, 12)
         await pilot.pause()
         assert grid.rows_per_hour == 1  # too small: smallest zoom, scrolled to the cursor
@@ -205,7 +206,7 @@ async def test_mouse_wheel_scrolls(app: RecordingApp) -> None:
         assert text(grid)[5].startswith("07:00")  # clamped: 23:30 stays the last row
 
 
-FITTED = (140, 40)  # 30-row grid: 06:30-24:00 at 1.71 rows/hour (35 min per row)
+FITTED = (140, 40)  # 30-row grid: the whole day at 1 row/hour
 
 
 @pytest.mark.usefixtures("quarter_steps")
@@ -213,13 +214,12 @@ async def test_fitted_slots_snap_to_quarter_hours(app: RecordingApp) -> None:
     async with app.run_test(size=FITTED) as pilot:
         app.set_grid_mode(True)  # the slot cursor
         grid = app.query_one(TimeGrid)
-        assert grid.scale.even is False
         assert grid.cursor_time == at("10:00")  # now = 10:15
         xs, header = grid._columns(), grid._header_height()
-        y = next(y for y, line in enumerate(text(grid)) if line.startswith("16:00"))
-        await pilot.click(TimeGrid, offset=(xs[2] + 3, 1 + y))  # next to the 16:00 label
-        assert grid.cursor_time == at("16:00")
-        assert text(grid)[y].startswith("16:00")
+        y = next(y for y, line in enumerate(text(grid)) if line.startswith("12:00"))
+        await pilot.click(TimeGrid, offset=(xs[2] + 3, 1 + y))  # next to the 12:00 label
+        assert grid.cursor_time == at("12:00")
+        assert text(grid)[y].startswith("12:00")
         times = set()
         for _ in range(8):
             await pilot.press("j")
@@ -237,10 +237,10 @@ async def test_zoom_ladder_returns_to_fit(app: RecordingApp) -> None:
         await pilot.press("minus", "minus", "minus", "minus")
         assert grid.rows_per_hour == 2
         await pilot.press("minus")
-        assert grid.scale == fitted  # the fit is the stop below 2 rows/hour
-        assert grid._top_row() == fitted.row_of(6 * 60 + 30)  # 06:30 on top again
+        assert grid.scale == fitted  # the fit (1 row/hour) is the stop below 2 rows/hour
+        assert grid._top_row() == 0  # 06:30 on top again, as far as the day allows
         await pilot.press("minus", "minus")
-        assert grid.scale == fitted  # 1 row/hour would leave empty rows below 24:00
+        assert grid.scale == fitted  # the lowest level
         await pilot.press("plus")
         assert grid.rows_per_hour == 2
 
@@ -328,11 +328,11 @@ async def test_double_click_empty_slot_requests_new_event(app: RecordingApp) -> 
 
 
 async def test_text_is_cut_with_ellipsis_never_mid_number(app: RecordingApp) -> None:
-    async with app.run_test(size=(100, 35)) as pilot:
+    async with app.run_test(size=(100, 45)) as pilot:
         await pilot.pause()
         body = "\n".join(text(app.query_one(TimeGrid)))
-        assert "Anna's bir…" in body and "Rele…" in body
-        assert "13:00–15:00" in body and "14:00 Rele…" in body  # no "14:00–1"
+        assert "Anna's bir…" in body and "Hair…" in body
+        assert "13:00–15:00" in body and "▎14:30▔" in body  # no "14:30–1"
         assert "–1 " not in body and "–1│" not in body
 
 
@@ -360,7 +360,7 @@ def test_wrap_breaks_titles_at_words() -> None:
 
 
 async def test_tall_blocks_wrap_the_title_before_the_time(app: RecordingApp) -> None:
-    async with app.run_test(size=(100, 35)) as pilot:
+    async with app.run_test(size=(100, 45)) as pilot:
         await pilot.pause()
         lines = text(app.query_one(TimeGrid))
         sprint = next(i for i, line in enumerate(lines) if "Sprint" in line)
@@ -430,7 +430,7 @@ async def test_later_marker_goes_to_the_header_when_events_fill_the_edge_row(
 
 
 async def test_clicking_a_marker_scrolls_to_the_hidden_event(app: RecordingApp) -> None:
-    async with app.run_test(size=(200, 55)) as pilot:
+    async with app.run_test(size=(200, 45)) as pilot:
         await pilot.pause()
         grid = app.query_one(TimeGrid)
         early = next(o for o in grid._occurrences() if o.summary == "Early run")
@@ -464,7 +464,7 @@ async def test_opening_the_week_scrolls_to_the_cursor(
         assert any("Dinner" in line for line in text(grid))  # what enter would open
 
 
-@pytest.mark.parametrize("size", [(100, 35), (200, 55)])
+@pytest.mark.parametrize("size", [(100, 45), (200, 55)])
 async def test_a_covered_time_moves_below_its_cover(
     app: RecordingApp, size: tuple[int, int]
 ) -> None:

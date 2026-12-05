@@ -33,9 +33,14 @@ To move over empty time instead, use [grid mode](/guide/modes#grid-mode).
 
 ### Zoom
 
-`+` and `-` zoom in and out. tcal starts with the day fitted to the height of
-the terminal (by default 06:30 to 24:00); earlier hours are there when you
-scroll.
+`+` and `-` zoom in and out: 1, 2, 3, 4, 6 or 8 rows per hour. tcal starts with
+the largest zoom that fits the day (by default 06:30 to 24:00) into the height of
+the terminal; earlier hours are there when you scroll.
+
+An event's block is as tall as its duration, wherever it starts: blocks start
+and end on half rows (`▄` and `▀`), so from 2 rows per hour on, each 15-minute
+move moves the block. At 1 row per hour a half row is 30 minutes, so it moves
+every other step. Blocks are at least one row tall.
 
 ![The week, zoomed in](/screenshots/zoom.svg)
 

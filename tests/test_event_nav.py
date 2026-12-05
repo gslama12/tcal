@@ -39,7 +39,7 @@ async def test_up_down_step_through_the_day(app: RecordingApp) -> None:
         assert grid.selected is not None and grid.selected.all_day
         await pilot.press("j", "j")
         assert summary(grid) == "Early run"
-        assert "Early run" in body(grid)  # scrolled up to 05:45
+        assert "Early" in body(grid)  # scrolled up to 05:45
         await pilot.press("j", "j")
         assert summary(grid) == "Design review"
         await pilot.press("k")

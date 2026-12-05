@@ -44,27 +44,10 @@ def test_slot_mapping_values() -> None:
     assert TimeScale(3).minute_of(1) == 20
 
 
-@pytest.mark.parametrize("height", [20, 26, 28, 31, 35, 46, 52, 53, 100, 140])
-def test_fit_scale_shows_day_start_to_end_exactly(height: int) -> None:
-    start, end = 6 * 60 + 30, 24 * 60  # 17.5 h
-    scale = fit_scale(height, start, end)
-    first = scale.row_of(start)
-    assert scale.row_of(end) - first == height
-    assert scale.minute_of(first) == start
-    assert scale.row_of(end) == scale.total_rows  # nothing below 24:00
-    assert scale.row_of(0) == 0
-    for row in range(scale.total_rows):
-        assert scale.row_of(scale.minute_of(row)) == row
-        if height <= 70:  # rows of >= 15 min: slots snap to 15 min
-            assert scale.minute_of(row) % 15 == 0
-    for hour in range(24):  # the row an hour label sits in starts at that hour
-        assert scale.minute_of(scale.row_of(hour * 60)) == hour * 60
-
-
 @pytest.mark.parametrize("start", [0, 390, 480])
 @pytest.mark.parametrize("end", [1200, 1380, 1410, 1440])
 def test_whole_hour_blocks_fill_exactly_their_cells(start: int, end: int) -> None:
-    for scale in [*map(TimeScale, ZOOMS), *(fit_scale(h, start, end) for h in range(8, 150))]:
+    for scale in {*map(TimeScale, ZOOMS), *(fit_scale(h, start, end) for h in range(8, 150))}:
         # An hour's cell: its line's row up to the next hour's, the last one to the grid's end.
         lines = [scale.row_of(60 * hour) for hour in range(24)]
         assert lines[0] == 0
@@ -77,16 +60,13 @@ def test_whole_hour_blocks_fill_exactly_their_cells(start: int, end: int) -> Non
         assert late.bottom <= scale.total_rows
 
 
-def test_fit_scale_limits_and_slot_times() -> None:
+def test_fit_scale_limits() -> None:
     start, end = 6 * 60 + 30, 24 * 60
     assert fit_scale(35, start, end) == TimeScale(2)
+    assert fit_scale(46, start, end) == TimeScale(2)  # 3 rows/hour needs 52.5 rows
+    assert fit_scale(53, start, end) == TimeScale(3)
     assert fit_scale(5, start, end) == TimeScale(1)  # never below the smallest zoom
     assert fit_scale(200, start, end) == TimeScale(8)
-    stretched = fit_scale(46, start, end)  # 22.8 min per row
-    first = stretched.row_of(start)
-    slots = [stretched.minute_of(first + i) for i in range(5)]
-    assert slots == [390, 420, 435, 450, 480]  # 06:30, 07:00, 07:15, 07:30, 08:00
-    assert TimeScale(3).minute_of(1) == 20
 
 
 def test_back_to_back_events_never_share_a_row() -> None:
@@ -194,12 +174,12 @@ def test_layout_bars() -> None:
 
 
 def test_overlap_shorter_than_a_row_stacks() -> None:
-    # 1 row/hour: 18:30-19:30 and 19:00-21:00 round to touching rows but overlap 30 min.
-    qa, dinner = occ("18:30", "19:30"), occ("19:00", "21:00")
+    # 1 row/hour: 18:00-19:10 and 19:00-21:00 round to touching half rows but overlap 10 min.
+    qa, dinner = occ("18:00", "19:10"), occ("19:00", "21:00")
     a, b = layout_blocks([qa, dinner], [DAY], TimeScale(1))
-    assert a.bottom == b.top  # the rows only touch ...
+    assert a.halves[1] == b.halves[0]  # the half rows only touch ...
     assert (a.depth, b.depth) == (0, 1)  # ... yet stacked
-    c, d = layout_blocks([qa, occ("19:30", "20:00")], [DAY], TimeScale(1))
+    c, d = layout_blocks([qa, occ("19:10", "20:00")], [DAY], TimeScale(1))
     assert (c.depth, d.depth) == (0, 0)  # back to back: no overlap
     short = layout_blocks([occ("18:00", "18:10"), occ("18:10", "18:40")], [DAY], TimeScale(1))
     assert [b.depth for b in short] == [0, 1]  # same row, no time overlap: still stacked

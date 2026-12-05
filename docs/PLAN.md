@@ -99,7 +99,7 @@ tests/               pytest + pytest-asyncio, Textual pilot tests, fake provider
   or "all events" (the series' master). See F4.
 - **D5 Time grid:** default visible range 06:30–24:00; zoom changes rows-per-hour (1..8),
   default chosen to fit the terminal height; `day_start`/`day_end` configurable; scrolling
-  can reveal 00:00–06:30. The fitted default is a *fractional* rows-per-hour so that
+  can reveal 00:00–06:30. *Superseded by MR1 (fit = largest whole zoom level).* The fitted default is a *fractional* rows-per-hour so that
   `day_start`..`day_end` fills the grid exactly (no empty rows below 24:00); its slot times are
   shown rounded up to 5 min. +/- step through the whole zoom levels; zoom-out stops before the
   day gets shorter than the grid.
@@ -207,7 +207,7 @@ Order: 1 → (2, 3, 4 in parallel) → 5 → 6.
   in view (by day, all-day first, then start time). *Removed, see NN1.*
 - **T3 Zoom:** levels 1, 2, 3, 4, 6, 8 rows/hour (3 = 20-min slots fits ~53-row grids); cursor
   and scroll position are kept in minutes so they survive zoom and resize.
-- **T5 Fit (QA #1/#4–6):** a minute belongs to the row whose start is *nearest* (ties: earlier
+- **T5 Fit (QA #1/#4–6), uneven slots superseded by MR1:** a minute belongs to the row whose start is *nearest* (ties: earlier
   row) — event tops/bottoms, hour labels, cursor and now-line all round the same way, so
   back-to-back events never share a row and starts sit on their hour label. Fitted (uneven)
   slots show the roundest :00/:30/:15/:05 minute of the row (15-min snapping while rows are
@@ -887,3 +887,27 @@ Supersedes the event form (E3 ff.) and the quick-add screen (QA1, QA3): both are
 - **DS2:** `site/scripts/screenshots.py` and `demo.py` run the demo data through Textual's pilot at
   a fixed time (time-machine; fonttools and Pillow too only via `uv run --with`), with `HOME`
   in a temp dir rather than `TCAL_HOME`, so the paths shown are the default ones.
+
+### Moved blocks (move-render, user report)
+
+- **MR0 Cause:** at the fitted zoom (fractional rows/hour, e.g. 26 min per row) a block's start and
+  end were rounded to rows independently: a 45-min event spanned 1–3 rows depending on its start
+  (the 07:30–08:15 gym changed height when moved) and a 15-min step often rounded to the same row
+  (only the time text changed). Not a stale occurrence: the moved one is re-read after save/sync.
+- **MR1 Whole zoom levels:** with fractional rows/hour, hour cells are 2 or 3 rows, so "height
+  depends only on the duration" and "a 1-hour block fills its hour cell" can't both hold.
+  `fit_scale` now picks the largest of `ZOOMS` that shows `day_start..day_end` (at least 1);
+  spare rows show earlier hours, or stay empty below 24:00 if the whole day is shorter than the
+  grid (e.g. 1 row/hour in a 28-row grid). `TimeScale` lost `offset`/`aligned`/uneven slots.
+- **MR2 Half rows:** blocks are laid out in half rows (`TimeScale.halves`): top = the half row
+  nearest the start, height = the duration in half rows (ties down, at least one row), so it never
+  depends on the start; a block reaching 24:00 ends on the last line. `Block` keeps whole rows
+  `top`/`bottom` plus `half_top`/`half_bottom`; the cascade compares `(half row, minute)` edges.
+  Painting: a half-covered row is `▄`/`▀` in the fill (the accent bar's cell in the calendar
+  colour) over what was there (another block's half glyph keeps its half); no text goes there
+  unless the block has no whole row (then its first row carries the title, whole under the text).
+  The cursor slot draws rows whole. Resize mode brightens the half too. Hour lines under a `▄`
+  half are hidden. Result: from 2 rows/hour every 15-min step moves the block (3 and 6 rows/hour:
+  by 1 or 2 half rows); at 1 row/hour a half row is 30 min, so it moves every other step.
+- **MR3 Tests:** `test_block_geometry.py` (all starts 00:00–23:45 × 15–240 min × all zooms, in the
+  layout and in painted cells; fit), `test_move_render.py` (J/K ×8 with a sync after each).
