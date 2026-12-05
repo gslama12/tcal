@@ -32,7 +32,7 @@ starts.
 | --- | --- | --- |
 | `day_start` | `"06:30"` | First time shown in the week view; scroll for earlier |
 | `day_end` | `"24:00"` | Last time shown |
-| `rows_per_hour` | `0` | Zoom of the week view, `1` to `8`; `0` fits `day_start` to `day_end` into the terminal's height |
+| `rows_per_hour` | `0` | Zoom of the week view, `1` to `8`; `0` picks the largest that fits `day_start` to `day_end` into the terminal's height |
 | `grid_step` | `60` | [Grid mode](/guide/modes#grid-mode) and flash: minutes per slot, `15`, `30` or `60` |
 | `week_start` | `"monday"` | `"monday"` … `"sunday"` |
 | `default_view` | `"week"` | `"week"`, `"month"`, `"year"` or `"schedule"` |
