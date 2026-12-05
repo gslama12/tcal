@@ -6,13 +6,14 @@ from datetime import date, datetime, timedelta
 
 import pytest
 from rich.color import Color
+from rich.style import Style
 
 from tcal.colors import GREEN
 from tcal.model import Event, Occurrence
 from tcal.tz import local_zone
-from tcal.ui.theme import TOKYO_NIGHT, event_colors
+from tcal.ui.theme import EDGE, TOKYO_NIGHT, blend, event_colors
 from tcal.ui.timelayout import LOWER_HALF, UPPER_HALF, ZOOMS, TimeScale, fit_scale, layout_blocks
-from tcal.ui.timepaint import GridFrame, paint
+from tcal.ui.timepaint import HALF_EDGE, HALF_EDGE_ALPHA, GridFrame, paint
 
 DAY = date(2026, 11, 18)
 STARTS = range(0, 24 * 60, 15)
@@ -129,8 +130,9 @@ def test_fit_is_the_largest_fitting_zoom_level(height: int) -> None:
 @pytest.mark.parametrize("rph", (2, 3))
 @pytest.mark.parametrize("start", (15, 30, 45, 75))
 @pytest.mark.parametrize("minutes", (45, 50, 75))
-def test_half_rows_have_no_accent_square(rph: int, start: int, minutes: int) -> None:
-    """A half row is a thinner continuation of the fill: nothing in the accent colour."""
+def test_accent_bar_reaches_half_rows(rph: int, start: int, minutes: int) -> None:
+    """The accent bar runs from the block's first row to its last: in a half row as a
+    quadrant (half accent, half fill), never as a full-width accent half block."""
     scale = TimeScale(rph)
     blocks = layout_blocks([occ(start, minutes)], [DAY], scale)
     frame = GridFrame(
@@ -140,10 +142,35 @@ def test_half_rows_have_no_accent_square(rph: int, start: int, minutes: int) -> 
         palette=TOKYO_NIGHT, color=lambda _: GREEN,
     )  # fmt: skip
     (block,) = blocks
-    accent = Color.parse(GREEN)
+    accent, fill = Color.parse(GREEN), event_colors(GREEN, TOKYO_NIGHT, False)[0]
     lines = paint(frame, WIDTH + 1, frame.header + scale.total_rows)[frame.header :]
     for row in range(block.top, block.bottom):
-        if not block.partial(row):
-            continue
-        for seg in lines[row].crop(6, WIDTH).simplify():
+        bar, *rest = lines[row].crop(7, WIDTH).simplify().divide([1])[0]
+        half = block.partial(row)
+        assert bar.style is not None
+        if half:
+            assert bar.text == HALF_EDGE[half]
+            assert bar.style.color == Color.parse(blend(GREEN, fill, HALF_EDGE_ALPHA))
+        else:
+            assert (bar.text, bar.style.color) == (EDGE, accent)
+        for seg in lines[row].crop(8, WIDTH).simplify():
             assert seg.style is None or seg.style.color != accent, (row, seg.text)
+
+
+def test_half_rows_meeting_keep_both_fills() -> None:
+    """Where one block ends and the next starts in the same row, that row's bar cell shows
+    both fills (two bars cannot end in one cell), not the upper block's quadrant."""
+    scale = TimeScale(3)
+    upper, lower = occ(10 * 60, 75), occ(11 * 60 + 15, 60)  # meet in the middle of row 33
+    blocks = layout_blocks([upper, lower], [DAY], scale)
+    frame = GridFrame(
+        days=[DAY], xs=[6, WIDTH], scale=scale, top=0, strip_rows=0, bars=[], blocks=blocks,
+        day=DAY, cursor_rows=range(0), cursor_minute=0, selected=None,
+        now=datetime.combine(DAY - timedelta(days=1), datetime.min.time(), local_zone()),
+        palette=TOKYO_NIGHT, color=lambda _: GREEN,
+    )  # fmt: skip
+    a, b = blocks
+    assert a.bottom - 1 == b.top == 33 and a.half_bottom and b.half_top
+    lines = paint(frame, WIDTH + 1, frame.header + scale.total_rows)[frame.header :]
+    (cell,) = lines[33].crop(7, 8).simplify()
+    assert (cell.text, cell.style) == (LOWER_HALF, Style(color=FILL.name, bgcolor=FILL.name))
