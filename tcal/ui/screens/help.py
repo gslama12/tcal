@@ -18,8 +18,8 @@ FRAME = 5  # cells the box adds around a line: border, padding and scrollbar
 # (added to [keys] later) are still listed, under "Other".
 GROUPS: dict[str, list[tuple[str, str]]] = {
     "Navigation": [
-        ("cursor_left", "Previous day (time grid: its nearest event) / move left"),
-        ("cursor_right", "Next day (time grid: its nearest event) / move right"),
+        ("cursor_left", "Left (time grid: the event beside, else on the previous day) / move left"),
+        ("cursor_right", "Right (time grid: the event beside, else on the next day) / move right"),
         ("cursor_up", "Up (time grid: previous event, grid mode: earlier slot)"),
         ("cursor_down", "Down (time grid: next event, grid mode: later slot)"),
         ("grid_mode", "Grid mode: cursor keys move a slot cursor (again / esc: back)"),

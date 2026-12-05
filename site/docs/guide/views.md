@@ -19,8 +19,10 @@ is `week_start`.
 ![The week view](/screenshots/week.svg)
 
 Cursor keys step **from event to event**: `j` / `k` to the next and previous one
-of the day (all-day events first), `h` / `l` to the nearest one on the day
-before or after. Past the edge of the week they go on to the next week.
+of the day (all-day events first), `h` / `l` to the event beside it (an overlapping one drawn to the left or
+right, in the same hours) and, with none there, to the one on the day before or
+after that shares most of its hours (else the one nearest its middle). Past the
+edge of the week they go on to the next week.
 To move over empty time instead, use [grid mode](/guide/modes#grid-mode).
 
 - Overlapping events are stacked: the later one lies on top, indented.

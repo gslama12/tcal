@@ -41,6 +41,8 @@ from tcal.ui.timelayout import (
     Bar,
     Block,
     TimeScale,
+    beside,
+    best_overlap,
     fit_scale,
     is_bar,
     layout_bars,
@@ -339,11 +341,11 @@ class TimeGrid(CalendarView):
         self._top_min = self.scale.minute_of(top)
         self._redraw()
 
-    def select(self, occ: Occurrence) -> None:
-        """Select ``occ`` (it must be in view): move to its day and (timed events) its
-        start slot."""
+    def select(self, occ: Occurrence, day: date | None = None) -> None:
+        """Select ``occ`` (it must be in view): move to ``day`` (default: its first one
+        in view) and (timed events) its start slot."""
         days = self._load()[0]
-        day = min(max(occ.start.date(), days[0]), days[-1])
+        day = min(max(day or occ.start.date(), days[0]), days[-1])
         self._picked = occ
         if not is_bar(occ) and occ.start.date() == day:
             self._cursor_min = occ.start.hour * 60 + occ.start.minute
@@ -401,13 +403,34 @@ class TimeGrid(CalendarView):
         elif 0 <= (index := stops.index(current) + step) < len(stops):
             self.select(stops[index])
 
+    def _step_side(self, step: int) -> None:
+        """Event mode left/right: the event drawn beside the selected one that overlaps
+        it in time; with none in that direction the adjacent day's (``_step_day``)."""
+        occ = self.selected
+        if occ is not None and not is_bar(occ):
+            day = self._load()[0].index(self.tcal.state.day)
+            if (
+                side := beside(
+                    self._block_list(), day, self._load()[0], occ, step, self._column_width()
+                )
+            ) is not None:
+                self.select(side)
+                return
+        self._step_day(step)
+
     def _step_day(self, step: int) -> None:
-        """Event mode: go to the previous/next day and select the event nearest the
-        current one there (none on an empty day)."""
-        minute = self._reference()
+        """Go to the previous/next day and select the event there overlapping the
+        current one the most, else the one nearest its centre (none on an empty day)."""
+        occ, minute = self.selected, self._reference()
+        around = None if occ is None or is_bar(occ) else self._span(occ)
         self._select_day(self.tcal.state.day + timedelta(days=step))
-        if (occ := self._nearest(minute)) is not None:
-            self.select(occ)
+        if around is None:
+            target = self._nearest(minute)
+        else:
+            timed = [o for o in self._day_events() if not is_bar(o)]
+            target = best_overlap(timed, self.tcal.state.day, around) or self._nearest(minute)
+        if target is not None:
+            self.select(target, self.tcal.state.day)
         elif minute is not None:
             self._cursor_min = minute
 
@@ -457,13 +480,13 @@ class TimeGrid(CalendarView):
         if self.grid_mode:
             self._select_day(self.tcal.state.day - timedelta(days=1))
         else:
-            self._step_day(-1)
+            self._step_side(-1)
 
     def action_cursor_right(self) -> None:
         if self.grid_mode:
             self._select_day(self.tcal.state.day + timedelta(days=1))
         else:
-            self._step_day(1)
+            self._step_side(1)
 
     def _select_day(self, day: date) -> None:
         self._picked = None
