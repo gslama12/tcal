@@ -426,14 +426,13 @@ def _block(
         for x in range(x0, min(x1, x0 + cell_len(text))):
             canvas.styles[y][x] = style(fg, bg, bold=row in title_rows)
         accent = x1 - x0 >= 3 and (at_cursor or not selected)
-        if accent:
+        if accent and not half:
             edge = CURSOR_EDGE if selected else EDGE
             canvas.text(y, x0, x0 + 1, edge, style(color, bg, bold=True))
         if half:  # the half of the row outside the block keeps what was there
             for x in range(x0 + cell_len(text), x1):
                 canvas.chars[y][x] = half
-                cell = color if accent and x == x0 else bg
-                canvas.styles[y][x] = _half_style(half, cell, under[0][x - x0], under[1][x - x0])
+                canvas.styles[y][x] = _half_style(half, bg, under[0][x - x0], under[1][x - x0])
 
 
 def _half_style(half: str, color: str, under: Style, under_char: str) -> Style:
