@@ -124,3 +124,26 @@ def test_fit_is_the_largest_fitting_zoom_level(height: int) -> None:
         assert (end - start) * rph <= height * 60
     bigger = [z for z in ZOOMS if z > rph]
     assert not bigger or (end - start) * bigger[0] > height * 60
+
+
+@pytest.mark.parametrize("rph", (2, 3))
+@pytest.mark.parametrize("start", (15, 30, 45, 75))
+@pytest.mark.parametrize("minutes", (45, 50, 75))
+def test_half_rows_have_no_accent_square(rph: int, start: int, minutes: int) -> None:
+    """A half row is a thinner continuation of the fill: nothing in the accent colour."""
+    scale = TimeScale(rph)
+    blocks = layout_blocks([occ(start, minutes)], [DAY], scale)
+    frame = GridFrame(
+        days=[DAY], xs=[6, WIDTH], scale=scale, top=0, strip_rows=0, bars=[], blocks=blocks,
+        day=DAY, cursor_rows=range(0), cursor_minute=0, selected=None,
+        now=datetime.combine(DAY - timedelta(days=1), datetime.min.time(), local_zone()),
+        palette=TOKYO_NIGHT, color=lambda _: GREEN,
+    )  # fmt: skip
+    (block,) = blocks
+    accent = Color.parse(GREEN)
+    lines = paint(frame, WIDTH + 1, frame.header + scale.total_rows)[frame.header :]
+    for row in range(block.top, block.bottom):
+        if not block.partial(row):
+            continue
+        for seg in lines[row].crop(6, WIDTH).simplify():
+            assert seg.style is None or seg.style.color != accent, (row, seg.text)
