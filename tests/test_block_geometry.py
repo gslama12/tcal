@@ -157,7 +157,6 @@ def test_accent_bar_reaches_half_rows(rph: int, start: int, minutes: int) -> Non
             assert seg.style is None or seg.style.color != accent, (row, seg.text)
 
 
-
 def test_half_rows_meeting_keep_both_fills() -> None:
     """Where one block ends and the next starts in the same row, that row's bar cell shows
     both fills (two bars cannot end in one cell), not the upper block's quadrant."""
