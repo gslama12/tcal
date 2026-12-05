@@ -634,6 +634,15 @@ Order: 1 → (2, 3, 4 in parallel) → 5 → 6.
   event nearest the current one (interval distance to its start minute, earlier on a tie; an
   all-day one goes to the day's first all-day event; empty day: the day only, the minute is
   kept for the next step). Crossing the week edge works as before (`select_date`).
+  *Superseded by E1b.*
+- **E1b Spatial left/right (nav-lr):** `cursor_left/right` first go to the event drawn beside
+  the selected one (`timelayout.beside`: blocks to the left/right by `sub_columns` x, i.e.
+  side-by-side columns and cascade levels; the nearest column holding an event that overlaps
+  it in time; most overlap, then nearest start). With none, to the adjacent day's event with
+  the most time overlap (`best_overlap`), else the one whose centre is nearest the current
+  centre (earlier on a tie); all-day bars and empty days as in E1. `select(occ, day)` keeps a
+  multi-day bar on the day navigated to (it used to jump back to the bar's first day). Month
+  view needs nothing: its left/right only move the selected day, no event is picked.
   **Grid mode** (`[keys] grid_mode = ["v"]`, toggles; `cancel`/esc also leaves it, else esc
   clears marks as before) is the old 15-min slot cursor. Leaving selects the event under the
   cursor, else the nearest on that day. The mode is `AppState.grid` (set via

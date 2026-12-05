@@ -84,10 +84,10 @@ Keys have Textual's names: letters as they are (`"H"` is shift+h), `"enter"`,
 
 | Action | Default | |
 | --- | --- | --- |
-| `cursor_left` | `h` `left` | Previous day (time grid: its nearest event) / move left |
+| `cursor_left` | `h` `left` | Left (time grid: the event beside, else on the previous day) / move left |
 | `cursor_down` | `j` `down` | Down (time grid: next event, grid mode: later slot) |
 | `cursor_up` | `k` `up` | Up (time grid: previous event, grid mode: earlier slot) |
-| `cursor_right` | `l` `right` | Next day (time grid: its nearest event) / move right |
+| `cursor_right` | `l` `right` | Right (time grid: the event beside, else on the next day) / move right |
 | `prev_period` | `H` | Previous week/month/year (schedule: 2 weeks) |
 | `next_period` | `L` | Next week/month/year (schedule: 2 weeks) |
 | `today` | `t` | Jump to today |

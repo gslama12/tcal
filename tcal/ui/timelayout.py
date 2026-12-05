@@ -7,7 +7,7 @@ height); ``layout_blocks`` stacks overlapping timed occurrences (``cascade``),
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from fractions import Fraction
 from typing import TypeVar
@@ -283,3 +283,53 @@ def sub_columns(block: Block, xs: Sequence[int]) -> tuple[int, int]:
     left = x0 + inner * block.col // block.cols
     right = x0 + inner * (block.col + 1) // block.cols - 1
     return left, min(right, x1)
+
+
+def _overlap(a: tuple[int, int], b: tuple[int, int]) -> int:
+    return min(a[1], b[1]) - max(a[0], b[0])
+
+
+def beside(
+    blocks: Sequence[Block], day: int, days: Sequence[date], occ: Occurrence, step: int, width: int
+) -> Occurrence | None:
+    """The event drawn left (``step`` -1) / right (1) of ``occ`` on day column ``day``
+    (a column ``width`` cells wide): in the nearest column holding an event that
+    overlaps ``occ`` in time, the one overlapping most (ties: the nearest start)."""
+    xs = (0, width)
+
+    def left(block: Block) -> int:
+        return sub_columns(replace(block, day=0), xs)[0]
+
+    def span(o: Occurrence) -> tuple[int, int]:
+        return minute_in(days[day], o.start), minute_in(days[day], o.end)
+
+    day_blocks = [b for b in blocks if b.day == day]
+    here = next((left(b) for b in day_blocks if occ in b.occs), None)
+    if here is None:
+        return None
+    mine = span(occ)
+    found = [
+        (abs(left(b) - here), -_overlap(span(o), mine), abs(span(o)[0] - mine[0]), o)
+        for b in day_blocks
+        for o in b.occs
+        if (left(b) - here) * step > 0 and _overlap(span(o), mine) > 0
+    ]
+    return min(found, key=lambda f: f[:3], default=(0, 0, 0, None))[3]
+
+
+def best_overlap(
+    occs: Sequence[Occurrence], day: date, around: tuple[int, int]
+) -> Occurrence | None:
+    """Of the timed ``occs`` the one overlapping the minutes ``around`` (of ``day``) the
+    most (ties: the nearest start); with no overlap the one whose centre is nearest the
+    centre of ``around`` (ties: the earlier)."""
+    centre = sum(around) / 2
+
+    def span(occ: Occurrence) -> tuple[int, int]:
+        return minute_in(day, occ.start), minute_in(day, occ.end)
+
+    def key(occ: Occurrence) -> tuple[int, float, int]:
+        start, end = span(occ)
+        return (-max(_overlap(span(occ), around), 0), abs((start + end) / 2 - centre), start)
+
+    return min(occs, key=key, default=None)

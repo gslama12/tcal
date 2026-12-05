@@ -14,8 +14,8 @@ your own config included. `j` / `k` scroll it, `esc` closes it.
 | Keys | Action |
 |---|---|
 | **Navigation** | |
-| `h` `←` | Previous day (time grid: its nearest event) / move left |
-| `l` `→` | Next day (time grid: its nearest event) / move right |
+| `h` `←` | Left (time grid: the event beside, else on the previous day) / move left |
+| `l` `→` | Right (time grid: the event beside, else on the next day) / move right |
 | `k` `↑` | Up (time grid: previous event, grid mode: earlier slot) |
 | `j` `↓` | Down (time grid: next event, grid mode: later slot) |
 | `v` | Grid mode: cursor keys move a slot cursor (again / esc: back) |

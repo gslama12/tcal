@@ -21,7 +21,7 @@ view, the selected day and whether everything is synced.
 | Key | What it does |
 | --- | --- |
 | `j` / `k` | Next / previous event of the day |
-| `h` / `l` | The nearest event on the day before / after |
+| `h` / `l` | The event beside, else on the day before / after |
 | `H` / `L` | Last / next week |
 | `t` | Back to today |
 | `enter` | Open the selected event |
