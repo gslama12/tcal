@@ -903,11 +903,23 @@ Supersedes the event form (E3 ff.) and the quick-add screen (QA1, QA3): both are
   nearest the start, height = the duration in half rows (ties down, at least one row), so it never
   depends on the start; a block reaching 24:00 ends on the last line. `Block` keeps whole rows
   `top`/`bottom` plus `half_top`/`half_bottom`; the cascade compares `(half row, minute)` edges.
-  Painting: a half-covered row is `▄`/`▀` in the fill (the accent bar's cell in the calendar
-  colour) over what was there (another block's half glyph keeps its half); no text goes there
+  Painting: a half-covered row is `▄`/`▀` in the fill over what was there (another block's half
+  glyph keeps its half; for the accent bar's cell see MR4); no text goes there
   unless the block has no whole row (then its first row carries the title, whole under the text).
   The cursor slot draws rows whole. Resize mode brightens the half too. Hour lines under a `▄`
   half are hidden. Result: from 2 rows/hour every 15-min step moves the block (3 and 6 rows/hour:
   by 1 or 2 half rows); at 1 row/hour a half row is 30 min, so it moves every other step.
+- **MR4 Accent bar in half rows** (user: the full-width accent half was a "square" in the corner;
+  plain fill then left the bar short of the block's top/bottom). The bar's half-row cell would
+  need three colours (accent, fill, what is under); compared as PNGs at 2/3 rows/hour in Tokyo
+  Night and Catppuccin Latte: `▎` overshooting half a row (bar sticks out, notch in the fill),
+  `▎` on the fill (a fill tab sticks out), `▖`/`▘` in the accent (a bright foot, the old square
+  halved), the Unicode 16 quarter pieces U+1CEA4/U+1CEA7 (exact shape, but tofu in Terminal.app
+  and most fonts: not reliable). Chosen: `▖`/`▘` in the accent blended 50% into the fill
+  (`HALF_EDGE`, `_half_edge`): twice the bar's width at half its strength, the same ink as the
+  thin bar, so from a normal distance the line runs on to the block's edge with no square. Where
+  one block ends and the next starts in the same row both bars stop for that half row (the cell
+  shows both fills: two bar ends don't fit one cell). Selected blocks have no bar; the cursor
+  slot draws rows whole, so resize mode and the cursor are unaffected.
 - **MR3 Tests:** `test_block_geometry.py` (all starts 00:00–23:45 × 15–240 min × all zooms, in the
   layout and in painted cells; fit), `test_move_render.py` (J/K ×8 with a sync after each).

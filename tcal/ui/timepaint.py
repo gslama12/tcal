@@ -26,6 +26,8 @@ NOW_ALPHA = 0.7  # the now line through an event
 CURSOR_ALPHA = 0.45  # the cursor slot: the primary colour over the background
 CURSOR_LEFT, CURSOR_RIGHT = "▐", "▌"  # its sides, on the column's dividers
 CURSOR_EDGE = "▌"  # the accent bar of the selected event inside the cursor slot
+HALF_EDGE = {LOWER_HALF: "▖", UPPER_HALF: "▘"}  # the accent bar in a half row ...
+HALF_EDGE_ALPHA = 0.5  # ... in this much accent over the fill: as much as the bar's quarter
 HOUR_LINE = "▔"  # on the top edge of the hour's first row: where its events start
 LINE_ALPHA = 0.6  # the grid's hour lines: the divider colour over the background
 
@@ -392,7 +394,8 @@ def _block(
     an accent bar in the calendar colour marks its left edge (the selected block is
     all in that colour), ``texts`` go on ``rows`` (the first ``titles`` of them in bold).
     The cursor slot covers it: there only its text and its accent bar are kept. A row it
-    covers only half of is drawn with half blocks (``Block.partial``) beside its text."""
+    covers only half of is drawn with half blocks (``Block.partial``) beside its text,
+    the accent bar there with a quadrant (``_half_edge``)."""
     first, last = max(block.top, f.top), min(block.bottom, bottom)
     if first >= last:
         return
@@ -409,7 +412,7 @@ def _block(
         at_cursor = row in cursor_rows
         bg, fg = f.cursor_colors() if at_cursor else colors
         half = "" if at_cursor else block.partial(row)
-        under = (canvas.styles[y][x0:x1], canvas.chars[y][x0:x1]) if half else ([], [])
+        under, meets = _under(canvas, y, x0, x1, half) if half else ([], False)
         now_line = fg if selected or at_cursor else p.red  # red may be the fill
         for x in range(x0, x1):
             char = empty[y][x]
@@ -425,22 +428,48 @@ def _block(
         canvas.text(y, x0, x1, text)
         for x in range(x0, min(x1, x0 + cell_len(text))):
             canvas.styles[y][x] = style(fg, bg, bold=row in title_rows)
-        accent = x1 - x0 >= 3 and (at_cursor or not selected)
-        if accent and not half:
-            edge = CURSOR_EDGE if selected else EDGE
-            canvas.text(y, x0, x0 + 1, edge, style(color, bg, bold=True))
         if half:  # the half of the row outside the block keeps what was there
             for x in range(x0 + cell_len(text), x1):
                 canvas.chars[y][x] = half
-                canvas.styles[y][x] = _half_style(half, bg, under[0][x - x0], under[1][x - x0])
+                canvas.styles[y][x] = _half_style(half, bg, *under[x - x0])
+        if x1 - x0 >= 3 and (at_cursor or not selected):
+            if canvas.chars[y][x0] != half:
+                edge = CURSOR_EDGE if selected else EDGE
+                canvas.text(y, x0, x0 + 1, edge, style(color, bg, bold=True))
+            elif not meets:
+                canvas.chars[y][x0] = HALF_EDGE[half]
+                canvas.styles[y][x0] = _half_edge(color, bg, canvas.styles[y][x0])
+
+
+def _opposite(half: str) -> str:
+    return UPPER_HALF if half == LOWER_HALF else LOWER_HALF
+
+
+def _under(
+    canvas: Canvas, y: int, x0: int, x1: int, half: str
+) -> tuple[list[tuple[Style, str]], bool]:
+    """The cells of line ``y`` [x0, x1) that a ``half`` row goes over, another block's
+    accent quadrant in the other half taken as that block's fill (the cell right of it),
+    and whether one is at ``x0``: there two bars would end in one cell, and neither fits."""
+    cells = list(zip(canvas.styles[y][x0:x1], canvas.chars[y][x0:x1], strict=True))
+    quadrant = HALF_EDGE[_opposite(half)]
+    for i in range(len(cells) - 2, -1, -1):
+        if cells[i][1] == quadrant:
+            cells[i] = cells[i + 1]
+    return cells, bool(cells) and canvas.chars[y][x0] == quadrant
+
+
+def _half_edge(accent: str, fill: str, cell: Style) -> Style:
+    """The accent bar's quadrant in a half row (``cell``: the half block it replaces): no
+    cell holds accent, fill and what is under, so the quadrant, twice the bar's width,
+    gets their average; seen from afar the thin bar runs on to the block's edge."""
+    return Style(color=blend(accent, fill, HALF_EDGE_ALPHA), bgcolor=cell.bgcolor)
 
 
 def _half_style(half: str, color: str, under: Style, under_char: str) -> Style:
     """A ``half`` cell in ``color`` whose other half shows the cell ``under`` it (whose
     own half glyph, if any, gives that half's colour)."""
-    other = (
-        under.color if under_char == (UPPER_HALF if half == LOWER_HALF else LOWER_HALF) else None
-    )
+    other = under.color if under_char == _opposite(half) else None
     return Style(color=color, bgcolor=other or under.bgcolor)
 
 
