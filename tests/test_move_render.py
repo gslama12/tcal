@@ -13,11 +13,11 @@ from tcal.store import Store
 from tcal.sync import SyncEngine
 from tcal.tz import local_zone
 from tcal.ui.theme import event_colors
-from tcal.ui.timelayout import LOWER_HALF, UPPER_HALF, sub_columns
+from tcal.ui.timelayout import sub_columns
 from tcal.ui.timepaint import paint
 from tcal.ui.widgets.timegrid import TimeGrid
 
-SIZE = (140, 45)  # 35-row grid: 2 rows/hour
+SIZE = (140, 45)  # 35-row grid: 4 rows/hour
 
 
 SUN = TODAY + timedelta(days=4)  # its morning is free in the demo data
@@ -34,8 +34,8 @@ def provider() -> FakeProvider:
     return provider
 
 
-def painted_halves(grid: TimeGrid) -> tuple[int, int]:
-    """The half rows (of the whole grid) the selected Gym block's fill covers on screen."""
+def painted_rows(grid: TimeGrid) -> tuple[int, int]:
+    """The rows (of the whole grid) the selected Gym block's fill covers on screen."""
     (block,) = [b for b in grid._block_list() if b.occ.event.uid == "gym"]
     frame = grid._frame()
     fill = Color.parse(event_colors(frame.color(block.occ.calendar_id), frame.palette, True)[0])
@@ -44,18 +44,15 @@ def painted_halves(grid: TimeGrid) -> tuple[int, int]:
     covered: list[int] = []
     for y in range(frame.header, grid.size.height):
         segment = next(iter(lines[y].crop(x, x + 1)))
-        row, style = y - frame.header + frame.top, segment.style
-        assert style is not None
-        if segment.text in (LOWER_HALF, UPPER_HALF) and style.color == fill:
-            covered.append(2 * row + (segment.text == LOWER_HALF))
-        elif segment.text not in (LOWER_HALF, UPPER_HALF) and style.bgcolor == fill:
-            covered += [2 * row, 2 * row + 1]
+        assert segment.style is not None
+        if segment.style.bgcolor == fill:
+            covered.append(y - frame.header + frame.top)
     assert covered == list(range(covered[0], covered[-1] + 1))
     return covered[0], covered[-1] + 1
 
 
 @pytest.mark.parametrize(("key", "step"), [("K", -1), ("J", 1)])
-async def test_each_move_moves_the_block_a_half_row(
+async def test_each_move_moves_the_block_a_row(
     app: RecordingApp, provider: FakeProvider, store: Store, key: str, step: int
 ) -> None:
     async with app.run_test(size=SIZE) as pilot:
@@ -63,8 +60,8 @@ async def test_each_move_moves_the_block_a_half_row(
         gym = next(o for o in grid._occurrences() if o.event.uid == "gym")
         grid.select(gym)
         await pilot.pause()
-        top, bottom = painted_halves(grid)
-        assert (top, bottom) == (30, 33)  # 07:30-08:15: row 15 and the upper half of 16
+        top, bottom = painted_rows(grid)
+        assert (top, bottom) == (30, 33)  # 07:30-08:15: three quarter-hour rows
         for i in range(1, 9):
             await pilot.press(key)
             SyncEngine(provider, store, today=TODAY).sync()  # pushed and pulled back
@@ -72,7 +69,7 @@ async def test_each_move_moves_the_block_a_half_row(
             await pilot.pause()
             assert grid.selected is not None and grid.selected.event.uid == "gym"
             assert grid.selected.start == at("07:30") + timedelta(minutes=15 * step * i)
-            assert painted_halves(grid) == (top + step * i, bottom + step * i)
+            assert painted_rows(grid) == (top + step * i, bottom + step * i)
         (cal,) = [c for c in provider.list_calendars() if c.id == "sport"]
         server = provider.fetch_events(cal, at("00:00"), at("00:00") + timedelta(days=1))
         assert next(e for e in server if e.uid == "gym").start == at("07:30") + timedelta(

@@ -17,6 +17,7 @@ from tcal.colors import APPLE_COLORS
 from tcal.dates import WEEKDAYS
 
 GRID_STEPS = (15, 30, 60)
+ZOOMS = (4, 8)  # time-grid rows per hour: a quarter hour is a whole number of rows
 VIEWS = ("week", "month", "year", "schedule")
 SUBSCRIPTION = "subscription"  # [[subscription]]: a list of tables, not a section
 
@@ -176,8 +177,8 @@ def _build(data: dict[str, Any]) -> Config:
     day_start, day_end = parse_hhmm(view["day_start"]), parse_hhmm(view["day_end"])
     if day_start >= day_end:
         raise ConfigError("day_start must be before day_end")
-    if not 0 <= view["rows_per_hour"] <= 8:
-        raise ConfigError("rows_per_hour must be between 0 and 8")
+    if view["rows_per_hour"] not in (0, *ZOOMS):
+        raise ConfigError(f"rows_per_hour must be one of 0, {', '.join(map(str, ZOOMS))}")
     if view["grid_step"] not in GRID_STEPS:
         raise ConfigError(f"grid_step must be one of {', '.join(map(str, GRID_STEPS))}")
 

@@ -10,19 +10,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from fractions import Fraction
-from typing import Any, TypeVar
+from typing import TypeVar
 
+from tcal.config import ZOOMS
 from tcal.model import Occurrence
 
-# A span edge: a day index, or ``(half row, minute)`` so that events whose times
-# overlap count as overlapping even when they round to touching half rows.
+# A span edge: a day index, or ``(row, minute)`` so that events whose times
+# overlap count as overlapping even when they round to touching rows.
 Edge = TypeVar("Edge", int, tuple[int, int])
 
-ZOOMS = (1, 2, 3, 4, 6, 8)  # rows per hour
 INDENT = 2  # cells per cascade level of overlapping events
 MIN_WIDTH = 4  # narrowest event block; a cluster needing narrower ones collapses
 MINUTES = 24 * 60
-LOWER_HALF, UPPER_HALF = "▄", "▀"  # a block's top / last row it covers only half of
 
 
 def _nearest(x: Fraction) -> int:
@@ -37,8 +36,8 @@ class TimeScale:
 
     A minute belongs to the row whose start is nearest (ties: the earlier row), so the
     cursor, hour labels and now line all round the same way; 24:00 is the end of the
-    grid. Event blocks are placed in half rows (``halves``): their height depends only
-    on their duration.
+    grid. Event blocks cover whole rows (``rows``): their height depends only on their
+    duration, and as a quarter hour is a whole number of rows every 15-min move shows.
     """
 
     rows_per_hour: int
@@ -61,19 +60,18 @@ class TimeScale:
         """Start minute of ``row`` (``row_of`` round-trips)."""
         return max(0, math.ceil(row * self.per_row))
 
-    def halves(self, start: int, end: int) -> tuple[int, int]:
-        """Half rows [top, bottom) of an event block for the minutes [start, end).
+    def rows(self, start: int, end: int) -> tuple[int, int]:
+        """Rows [top, bottom) of an event block for the minutes [start, end).
 
-        The top is the half row nearest ``start``; the height is the duration in half rows
-        (rounded, at least one row), so it never depends on the start. A block running
-        to 24:00 ends on the grid's last line; near midnight blocks are clipped to the grid.
+        The top is the row nearest ``start``; the height is the duration in rows (rounded,
+        at least one), so it never depends on the start. A block running to 24:00 ends on
+        the grid's last line; near midnight blocks are clipped to the grid.
         """
-        half = self.per_row / 2
-        last = 2 * self.total_rows
-        height = max(2, _nearest((end - start) / half))
+        last = self.total_rows
+        height = max(1, _nearest((end - start) / self.per_row))
         if end >= MINUTES:
             return max(0, last - height), last
-        top = min(_nearest(start / half), last - 2)
+        top = min(self.row_of(start), last - 1)
         return top, min(top + height, last)
 
 
@@ -166,8 +164,7 @@ def minute_in(day: date, moment: datetime) -> int:
 
 @dataclass(frozen=True)
 class Block:
-    """A timed occurrence drawn in day column ``day``, rows [top, bottom): from the lower
-    half of its top row if ``half_top``, to the upper half of its last row if ``half_bottom``."""
+    """A timed occurrence drawn in day column ``day``, rows [top, bottom)."""
 
     occ: Occurrence
     day: int
@@ -177,25 +174,6 @@ class Block:
     col: int = 0  # side by side with events of the same times: column ``col`` of ``cols``
     cols: int = 1
     group: tuple[Occurrence, ...] = ()  # a collapsed cluster: its events (``occ`` first)
-    half_top: bool = False
-    half_bottom: bool = False
-
-    @classmethod
-    def of_halves(cls, occ: Occurrence, day: int, top: int, bottom: int, **kw: Any) -> "Block":
-        """The block over the half rows [top, bottom)."""
-        rows = top // 2, (bottom + 1) // 2
-        return cls(occ, day, *rows, **kw, half_top=top % 2 == 1, half_bottom=bottom % 2 == 1)
-
-    @property
-    def halves(self) -> tuple[int, int]:
-        """The half rows [top, bottom) it covers."""
-        return 2 * self.top + self.half_top, 2 * self.bottom - self.half_bottom
-
-    def partial(self, row: int) -> str:
-        """``"▄"`` / ``"▀"`` if only the lower / upper half of ``row`` is the block's, else ``""``."""
-        if self.half_top and row == self.top:
-            return LOWER_HALF
-        return UPPER_HALF if self.half_bottom and row == self.bottom - 1 else ""
 
     @property
     def occs(self) -> tuple[Occurrence, ...]:
@@ -222,22 +200,22 @@ def layout_blocks(
     """Grid blocks of the timed occurrences, clipped per day and stacked (``cascade``),
     in drawing order (bottom first).
 
-    Blocks are placed in half rows (``TimeScale.halves``); events crossing midnight
-    get one block per day. Events overlap if their half rows or their times do (so a
-    short overlap shows even when the half rows only touch). A cluster with a block
+    Blocks cover whole rows (``TimeScale.rows``); events crossing midnight get one
+    block per day. Events overlap if their rows or their times do (so a short overlap
+    shows even when the rows only touch). A cluster with a block
     narrower than ``MIN_WIDTH`` in a day column ``width`` cells wide becomes one
     block over the whole column (``group``).
     """
     blocks: list[Block] = []
     for i, day in enumerate(days):
-        spans: list[tuple[Occurrence, int, int]] = []  # (occ, top, bottom) in half rows
+        spans: list[tuple[Occurrence, int, int]] = []  # (occ, top, bottom) in rows
         minutes: list[tuple[int, int]] = []
         for occ in occs:
             if is_bar(occ):
                 continue
             start, end = minute_in(day, occ.start), minute_in(day, occ.end)
             if start < end or (start == end and occ.start.date() == day and start < MINUTES):
-                spans.append((occ, *scale.halves(start, end)))
+                spans.append((occ, *scale.rows(start, end)))
                 minutes.append((start, end))
         edges = [((t, s), (b, e)) for (_, t, b), (s, e) in zip(spans, minutes, strict=True)]
         stacked = cascade(edges)
@@ -245,11 +223,11 @@ def layout_blocks(
             if width is not None and any(_width(width, stacked[j]) < MIN_WIDTH for j in cluster):
                 top, bottom = spans[cluster[0]][1], max(spans[j][2] for j in cluster)
                 group = tuple(sorted((spans[j][0] for j in cluster), key=_by_start))
-                blocks.append(Block.of_halves(group[0], i, top, bottom, group=group))
+                blocks.append(Block(group[0], i, top, bottom, group=group))
                 continue
             for j in cluster:  # in cascade order: the lower block first
                 (occ, top, bottom), (depth, col, cols) = spans[j], stacked[j]
-                blocks.append(Block.of_halves(occ, i, top, bottom, depth=depth, col=col, cols=cols))
+                blocks.append(Block(occ, i, top, bottom, depth=depth, col=col, cols=cols))
     return blocks
 
 

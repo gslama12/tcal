@@ -17,7 +17,7 @@ from tcal.model import Occurrence
 from tcal.ui.canvas import Canvas, style
 from tcal.ui.state import Edge
 from tcal.ui.theme import EDGE, Palette, blend, event_colors
-from tcal.ui.timelayout import LOWER_HALF, UPPER_HALF, Bar, Block, TimeScale, sub_columns
+from tcal.ui.timelayout import Bar, Block, TimeScale, sub_columns
 from tcal.ui.widgets.base import fit
 
 AXIS = 6  # width of the time axis: "HH:MM "
@@ -26,8 +26,6 @@ NOW_ALPHA = 0.7  # the now line through an event
 CURSOR_ALPHA = 0.45  # the cursor slot: the primary colour over the background
 CURSOR_LEFT, CURSOR_RIGHT = "▐", "▌"  # its sides, on the column's dividers
 CURSOR_EDGE = "▌"  # the accent bar of the selected event inside the cursor slot
-HALF_EDGE = {LOWER_HALF: "▖", UPPER_HALF: "▘"}  # the accent bar in a half row ...
-HALF_EDGE_ALPHA = 0.5  # ... in this much accent over the fill: as much as the bar's quarter
 HOUR_LINE = "▔"  # on the top edge of the hour's first row: where its events start
 LINE_ALPHA = 0.6  # the grid's hour lines: the divider colour over the background
 
@@ -139,15 +137,11 @@ def _edge(canvas: Canvas, f: GridFrame, bottom: int) -> None:
         y, (x0, x1) = f.header + row - f.top, sub_columns(block, f.xs)
         ours = False  # the last cell is the block's
         for x in range(x0, x1):
-            cell, char = canvas.styles[y][x], canvas.chars[y][x]
-            ours = char in (LOWER_HALF, UPPER_HALF) and cell.color == fill
-            if ours:  # a half row: its half in bright
-                canvas.styles[y][x] = Style(color=p.foreground3, bgcolor=cell.bgcolor)
-            elif ours := cell.bgcolor == fill:
+            if ours := canvas.styles[y][x].bgcolor == fill:
                 canvas.styles[y][x] = bright
-                if char in (HOUR_LINE, "─"):
+                if canvas.chars[y][x] in (HOUR_LINE, "─"):
                     canvas.chars[y][x] = " "
-        if ours and canvas.chars[y][x1 - 1] in (" ", LOWER_HALF, UPPER_HALF):
+        if ours and canvas.chars[y][x1 - 1] == " ":
             canvas.text(y, x1 - 1, x1, "▲" if f.edge == "start" else "▼", bright)
 
 
@@ -244,7 +238,7 @@ def _grid(canvas: Canvas, f: GridFrame, bottom: int) -> None:
             canvas.text(y, 0, AXIS, f"{hour_rows[row]:02d}:00", label)
         for i, x in enumerate(xs[:-1]):
             canvas.fill(y, x, x + 1, divider, "│")
-            if hour_start and scale.rows_per_hour >= 2:
+            if hour_start:
                 canvas.fill(y, x + 1, xs[i + 1], hour_line, HOUR_LINE)
         if row in f.cursor_rows:
             x0, x1 = xs[sel_col], xs[sel_col + 1]
@@ -318,8 +312,7 @@ def _markers(f: GridFrame, bottom: int) -> list[Marker]:
 
 def _text_rows(f: GridFrame, index: int, bottom: int) -> list[int]:
     """The visible rows of ``f.blocks[index]`` that no block drawn above it covers
-    (its text goes there, so a covered event's title moves below its cover); rows it
-    covers only half of are left out unless it has no other (then its first is used)."""
+    (its text goes there, so a covered event's title moves below its cover)."""
     block = f.blocks[index]
     x0, x1 = sub_columns(block, f.xs)
     above = [
@@ -327,12 +320,11 @@ def _text_rows(f: GridFrame, index: int, bottom: int) -> list[int]:
         for b in f.blocks[index + 1 :]
         if b.day == block.day and sub_columns(b, f.xs)[0] < x1 and x0 < sub_columns(b, f.xs)[1]
     ]
-    free = [
+    return [
         row
         for row in range(max(block.top, f.top), min(block.bottom, bottom))
         if not any(b.top <= row < b.bottom for b in above)
     ]
-    return [row for row in free if not block.partial(row)] or free[:1]
 
 
 def _lines(f: GridFrame, block: Block, height: int) -> tuple[list[str], int]:
@@ -393,9 +385,8 @@ def _block(
     any event below so colours never mix: hour and now lines show through faintly,
     an accent bar in the calendar colour marks its left edge (the selected block is
     all in that colour), ``texts`` go on ``rows`` (the first ``titles`` of them in bold).
-    The cursor slot covers it: there only its text and its accent bar are kept. A row it
-    covers only half of is drawn with half blocks (``Block.partial``) beside its text,
-    the accent bar there with a quadrant (``_half_edge``)."""
+    The cursor slot covers it: there only its text and its accent bar are kept. A block
+    that starts where another one ends has a gap line along its top (``_follows``)."""
     first, last = max(block.top, f.top), min(block.bottom, bottom)
     if first >= last:
         return
@@ -407,12 +398,11 @@ def _block(
     x0, x1 = sub_columns(block, f.xs)
     lines = dict(zip(rows, texts, strict=False))
     title_rows = rows[:titles]
+    gap = _follows(f, block)
     for row in range(first, last):
         y = f.header + row - f.top
         at_cursor = row in cursor_rows
         bg, fg = f.cursor_colors() if at_cursor else colors
-        half = "" if at_cursor else block.partial(row)
-        under, meets = _under(canvas, y, x0, x1, half) if half else ([], False)
         now_line = fg if selected or at_cursor else p.red  # red may be the fill
         for x in range(x0, x1):
             char = empty[y][x]
@@ -428,49 +418,28 @@ def _block(
         canvas.text(y, x0, x1, text)
         for x in range(x0, min(x1, x0 + cell_len(text))):
             canvas.styles[y][x] = style(fg, bg, bold=row in title_rows)
-        if half:  # the half of the row outside the block keeps what was there
+        if gap and row == block.top and not at_cursor:
             for x in range(x0 + cell_len(text), x1):
-                canvas.chars[y][x] = half
-                canvas.styles[y][x] = _half_style(half, bg, *under[x - x0])
+                if canvas.chars[y][x] == " ":
+                    canvas.chars[y][x] = HOUR_LINE
+                    canvas.styles[y][x] = style(p.background1, bg)
         if x1 - x0 >= 3 and (at_cursor or not selected):
-            if canvas.chars[y][x0] != half:
-                edge = CURSOR_EDGE if selected else EDGE
-                canvas.text(y, x0, x0 + 1, edge, style(color, bg, bold=True))
-            elif not meets:
-                canvas.chars[y][x0] = HALF_EDGE[half]
-                canvas.styles[y][x0] = _half_edge(color, bg, canvas.styles[y][x0])
+            edge = CURSOR_EDGE if selected else EDGE
+            canvas.text(y, x0, x0 + 1, edge, style(color, bg, bold=True))
 
 
-def _opposite(half: str) -> str:
-    return UPPER_HALF if half == LOWER_HALF else LOWER_HALF
+def _follows(f: GridFrame, block: Block) -> bool:
+    """Whether ``block`` starts on the row where another block beside it ends: back to
+    back, events of one calendar would run together without a line between them."""
+    x0, x1 = sub_columns(block, f.xs)
+    return any(
+        b.day == block.day and b.bottom == block.top and _meet(sub_columns(b, f.xs), (x0, x1))
+        for b in f.blocks
+    )
 
 
-def _under(
-    canvas: Canvas, y: int, x0: int, x1: int, half: str
-) -> tuple[list[tuple[Style, str]], bool]:
-    """The cells of line ``y`` [x0, x1) that a ``half`` row goes over, another block's
-    accent quadrant in the other half taken as that block's fill (the cell right of it),
-    and whether one is at ``x0``: there two bars would end in one cell, and neither fits."""
-    cells = list(zip(canvas.styles[y][x0:x1], canvas.chars[y][x0:x1], strict=True))
-    quadrant = HALF_EDGE[_opposite(half)]
-    for i in range(len(cells) - 2, -1, -1):
-        if cells[i][1] == quadrant:
-            cells[i] = cells[i + 1]
-    return cells, bool(cells) and canvas.chars[y][x0] == quadrant
-
-
-def _half_edge(accent: str, fill: str, cell: Style) -> Style:
-    """The accent bar's quadrant in a half row (``cell``: the half block it replaces): no
-    cell holds accent, fill and what is under, so the quadrant, twice the bar's width,
-    gets their average; seen from afar the thin bar runs on to the block's edge."""
-    return Style(color=blend(accent, fill, HALF_EDGE_ALPHA), bgcolor=cell.bgcolor)
-
-
-def _half_style(half: str, color: str, under: Style, under_char: str) -> Style:
-    """A ``half`` cell in ``color`` whose other half shows the cell ``under`` it (whose
-    own half glyph, if any, gives that half's colour)."""
-    other = under.color if under_char == _opposite(half) else None
-    return Style(color=color, bgcolor=other or under.bgcolor)
+def _meet(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    return a[0] < b[1] and b[0] < a[1]
 
 
 def _day(fmt: str, day: date) -> str:

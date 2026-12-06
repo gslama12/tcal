@@ -16,7 +16,7 @@ from tcal.ui.widgets import timegrid
 from tcal.ui.widgets.timegrid import TimeGrid
 
 NOW = datetime.combine(TODAY, time(10, 15)).astimezone()
-SIZE = (140, 45)  # week grid: 4 header rows + 35 rows -> 06:30-24:00 at 2 rows/hour
+SIZE = (140, 84)  # week grid: 4 header rows + 74 rows -> 06:30-24:00 at 4 rows/hour
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +32,12 @@ def at(hhmm: str, day=TODAY) -> datetime:
     return datetime.combine(day, datetime.strptime(hhmm, "%H:%M").time(), NOW.tzinfo)
 
 
+def y_at(grid: TimeGrid, hhmm: str) -> int:
+    """The click offset (inside the widget's 1-cell border) of the row of ``hhmm``."""
+    hour, minute = map(int, hhmm.split(":"))
+    return 1 + grid._header_height() + grid.scale.row_of(hour * 60 + minute) - grid._top_row()
+
+
 async def test_week_renders_header_strip_events_and_now_line(app: RecordingApp) -> None:
     async with app.run_test(size=SIZE) as pilot:
         await pilot.pause()
@@ -39,19 +45,20 @@ async def test_week_renders_header_strip_events_and_now_line(app: RecordingApp) 
         lines = text(grid)
         assert "Mon 16" in lines[0] and "Wed 18" in lines[0] and "Sun 22" in lines[0]
         assert any("Conference" in line for line in lines[1:3])
-        # Default visible range: 06:30 (row 4, unlabelled half hour) .. 23:30 (last row).
-        assert lines[5].startswith("07:00") and lines[-2].startswith("23:00")
+        # 06:30-24:00 at 4 rows/hour, the spare rows above show 05:30-06:30.
+        assert lines[4].startswith(" " * 6) and lines[6].startswith("06:00")
+        assert lines[10].startswith("07:00") and lines[-4].startswith("23:00")
         body = "\n".join(lines)
         for title in ("Standup", "Sprint", "planning", "Dinner", "Late movie", "Haircut"):
             assert title in body
-        assert "Early run" not in body  # 05:45: above the default range
+        assert "Early run" in body  # 05:45: in the spare rows
         xs = grid._columns()
         now_line = next(line for line in lines if line[xs[2]] == "●")  # on Wed's edge
         assert "─" in now_line[xs[2] : xs[3]] or "Design" in now_line  # today = Wed
         assert now_line[xs[3]] == "│" and "─" not in now_line[xs[3] :]
         assert "10:15" not in body and "10:00" in body  # hour labels stay
-        assert grid.rows_per_hour == 2
-        assert grid.cursor_time == at("10:00")  # starts at "now", snapped to the slot
+        assert grid.rows_per_hour == 4
+        assert grid.cursor_time == at("10:15")  # starts at "now" (a row is 15 min)
         screenshot = app.export_screenshot()
         assert "Standup" in screenshot and "Conference" in screenshot
 
@@ -89,24 +96,26 @@ async def test_zoom(app: RecordingApp) -> None:
         app.set_grid_mode(True)  # the slot cursor
         grid = app.query_one(TimeGrid)
         await pilot.press("plus")
-        assert grid.rows_per_hour == 3
-        assert grid.cursor_time == at("10:00")  # zoom keeps the cursor time
+        assert grid.rows_per_hour == 8
+        assert grid.cursor_time == at("10:15")  # zoom keeps the cursor time
         await pilot.press("minus", "minus")
-        assert grid.rows_per_hour == 2  # 1 row/hour would leave empty rows below 24:00
-        await pilot.resize_terminal(140, 30)
-        assert grid.rows_per_hour == 1  # the fit follows the height
+        assert grid.rows_per_hour == 4  # the lowest zoom
+        await pilot.resize_terminal(140, 160)
+        assert grid.rows_per_hour == 8  # the fit follows the height
         await pilot.press("minus")
-        assert grid.rows_per_hour == 1  # lowest zoom
+        assert grid.rows_per_hour == 8  # 4 rows/hour would leave empty rows below 24:00
+        await pilot.resize_terminal(140, 84)
+        assert grid.rows_per_hour == 4
         await pilot.press("plus")
-        await pilot.resize_terminal(140, 60)
-        assert grid.rows_per_hour == 2  # the user's zoom sticks
+        await pilot.resize_terminal(140, 120)
+        assert grid.rows_per_hour == 8  # the user's zoom sticks
 
 
 async def test_auto_zoom_follows_resize(app: RecordingApp) -> None:
     async with app.run_test(size=SIZE) as pilot:
         grid = app.query_one(TimeGrid)
-        assert grid.rows_per_hour == 2
-        for height, rph in ((30, 1), (55, 2), (70, 3)):
+        assert grid.rows_per_hour == 4
+        for height, rph in ((84, 4), (160, 8)):
             await pilot.resize_terminal(140, height)
             await pilot.pause()
             assert grid.rows_per_hour == rph  # the largest level that shows 06:30..24:00
@@ -115,7 +124,7 @@ async def test_auto_zoom_follows_resize(app: RecordingApp) -> None:
             assert top + rows >= grid.scale.total_rows  # down to 24:00
         await pilot.resize_terminal(140, 12)
         await pilot.pause()
-        assert grid.rows_per_hour == 1  # too small: smallest zoom, scrolled to the cursor
+        assert grid.rows_per_hour == 4  # too small: smallest zoom, scrolled to the cursor
         top = grid._top_row()
         assert top <= grid._cursor_row() < top + grid._grid_height()
 
@@ -163,26 +172,26 @@ async def test_new_event_on_empty_slot(app: RecordingApp) -> None:
     async with app.run_test(size=SIZE) as pilot:
         app.set_grid_mode(True)  # the slot cursor
         grid = app.query_one(TimeGrid)
-        await pilot.press("k", "k", "k")  # 08:30, free
+        await pilot.press("k", "k", "k")  # 09:30, free
         assert grid.selected is None
         await pilot.press("enter", "a")
         await pilot.pause()
         assert [type(m) for m in app.posted] == [messages.NewEventRequested] * 2
         assert all(
-            isinstance(m, messages.NewEventRequested) and m.start == at("08:30") for m in app.posted
+            isinstance(m, messages.NewEventRequested) and m.start == at("09:30") for m in app.posted
         )
 
 
 async def test_mouse_click_slot_and_event(app: RecordingApp) -> None:
     async with app.run_test(size=SIZE) as pilot:
         grid = app.query_one(TimeGrid)
-        xs, header = grid._columns(), grid._header_height()
+        xs = grid._columns()
         # The widget has a 1-cell border: content (x, y) is at offset (x + 1, y + 1).
-        await pilot.click(TimeGrid, offset=(xs[4] + 3, 1 + header + 2))  # Fri 07:30
+        await pilot.click(TimeGrid, offset=(xs[4] + 3, y_at(grid, "07:30")))  # Fri
         assert app.state.day == TODAY + timedelta(days=2)
         assert grid.cursor_time == at("07:30", TODAY + timedelta(days=2))
         assert app.posted == []
-        await pilot.click(TimeGrid, offset=(xs[0] + 3, 1 + header + 14))  # Mon 13:30
+        await pilot.click(TimeGrid, offset=(xs[0] + 3, y_at(grid, "13:30")))  # Mon
         await pilot.pause()
         assert isinstance(app.posted[-1], messages.EventSelected)
         assert app.posted[-1].occurrence.summary == "Sprint planning"
@@ -197,16 +206,18 @@ def wheel(grid: TimeGrid, event: type[events.MouseScrollUp | events.MouseScrollD
 async def test_mouse_wheel_scrolls(app: RecordingApp) -> None:
     async with app.run_test(size=SIZE) as pilot:
         grid = app.query_one(TimeGrid)
+        top = grid._top_row()
         wheel(grid, events.MouseScrollUp)
         await pilot.pause()
-        assert text(grid)[5].startswith("06:00")  # two rows up: 05:30 on top
+        assert grid._top_row() == top - 2  # two rows up
         wheel(grid, events.MouseScrollDown)
         wheel(grid, events.MouseScrollDown)
         await pilot.pause()
-        assert text(grid)[5].startswith("07:00")  # clamped: 23:30 stays the last row
+        assert grid._top_row() == top  # clamped: 23:45 stays the last row
+        assert text(grid)[-1].startswith(" ") and text(grid)[-4].startswith("23:00")
 
 
-FITTED = (140, 40)  # 30-row grid: the whole day at 1 row/hour
+FITTED = (140, 40)  # 30-row grid: 4 rows/hour, scrolled
 
 
 @pytest.mark.usefixtures("quarter_steps")
@@ -214,7 +225,7 @@ async def test_fitted_slots_snap_to_quarter_hours(app: RecordingApp) -> None:
     async with app.run_test(size=FITTED) as pilot:
         app.set_grid_mode(True)  # the slot cursor
         grid = app.query_one(TimeGrid)
-        assert grid.cursor_time == at("10:00")  # now = 10:15
+        assert grid.cursor_time == at("10:15")  # now
         xs, header = grid._columns(), grid._header_height()
         y = next(y for y, line in enumerate(text(grid)) if line.startswith("12:00"))
         await pilot.click(TimeGrid, offset=(xs[2] + 3, 1 + y))  # next to the 12:00 label
@@ -234,19 +245,17 @@ async def test_zoom_ladder_returns_to_fit(app: RecordingApp) -> None:
         fitted = grid.scale
         await pilot.press(*["plus"] * 5)
         assert grid.rows_per_hour == 8
-        await pilot.press("minus", "minus", "minus", "minus")
-        assert grid.rows_per_hour == 2
         await pilot.press("minus")
-        assert grid.scale == fitted  # the fit (1 row/hour) is the stop below 2 rows/hour
-        assert grid._top_row() == 0  # 06:30 on top again, as far as the day allows
+        assert grid.scale == fitted  # the fit (4 rows/hour) is the stop below 8 rows/hour
+        assert grid._top_row() == grid.scale.row_of(6 * 60 + 30)  # 06:30 on top again
         await pilot.press("minus", "minus")
         assert grid.scale == fitted  # the lowest level
         await pilot.press("plus")
-        assert grid.rows_per_hour == 2
+        assert grid.rows_per_hour == 8
 
 
 async def test_hidden_events_have_markers(app: RecordingApp) -> None:
-    async with app.run_test(size=SIZE) as pilot:
+    async with app.run_test(size=(140, 45)) as pilot:  # 06:30 on top
         app.set_grid_mode(True)  # the slot cursor
         grid = app.query_one(TimeGrid)
         lines, xs, header = text(grid), grid._columns(), grid._header_height()
@@ -283,11 +292,13 @@ async def test_overlaps_stack_google_style(
 
 async def test_narrow_columns_collapse_cluster(app: RecordingApp) -> None:
     async with app.run_test(size=(70, 35)) as pilot:
+        # Beside 1:1 with Alex (same times) in a 9-cell column: 3 cells each, too narrow.
+        app.save_event(Event("twin", "work", "Twin", at("10:30"), at("11:00")))
         await pilot.pause()
         grid = app.query_one(TimeGrid)
         group = next(b for b in grid._block_list() if b.group)
-        assert [o.summary for o in group.occs] == ["Design review", "1:1 with Alex", "Dentist"]
-        assert any("Des… +2" in line for line in text(grid))  # first title + count
+        assert [o.summary for o in group.occs][::3] == ["Design review", "Dentist"]
+        assert any("Des… +3" in line for line in text(grid))  # first title + count
         for _ in grid._day_events():  # event mode reaches the events of the collapsed block
             await pilot.press("j")
             if grid.selected in group.occs:
@@ -308,19 +319,17 @@ async def test_now_line_keeps_event_text(app: RecordingApp) -> None:
         grid = app.query_one(TimeGrid)
         x0, x1 = grid._columns()[2:4]
         row = next(line for line in text(grid) if line[x0] == "●")
-        assert row.startswith("10:00")  # the slot keeps its label; no "10:15" replaces it
-        event = row[x0 + 1 : row.index("Design review") + len("Design review")]
-        assert (
-            event == f"{CURSOR_EDGE}10:00 Design review"
-        )  # text not covered (one free row: time + title)
-        assert "─" in row[row.index("Design review") : x1]  # the line goes on beside the event
+        assert row.startswith("10:15")  # the cursor slot's label
+        event = row[x0 + 1 : row.index("11:30") + len("11:30")]
+        assert event == f"{CURSOR_EDGE}10:00–11:30"  # Design review's second line, not covered
+        assert "─" in row[row.index("11:30") : x1]  # the line goes on beside the event
 
 
 async def test_double_click_empty_slot_requests_new_event(app: RecordingApp) -> None:
     async with app.run_test(size=SIZE) as pilot:
         grid = app.query_one(TimeGrid)
-        xs, header = grid._columns(), grid._header_height()
-        await pilot.click(TimeGrid, offset=(xs[4] + 3, 1 + header + 2), times=2)  # Fri 07:30
+        xs = grid._columns()
+        await pilot.click(TimeGrid, offset=(xs[4] + 3, y_at(grid, "07:30")), times=2)  # Fri
         await pilot.pause()
         assert [type(m) for m in app.posted] == [messages.NewEventRequested]
         assert isinstance(app.posted[0], messages.NewEventRequested)
@@ -331,8 +340,8 @@ async def test_text_is_cut_with_ellipsis_never_mid_number(app: RecordingApp) -> 
     async with app.run_test(size=(100, 45)) as pilot:
         await pilot.pause()
         body = "\n".join(text(app.query_one(TimeGrid)))
-        assert "Anna's bir…" in body and "Hair…" in body
-        assert "13:00–15:00" in body and "▎14:30▔" in body  # no "14:30–1"
+        assert "Anna's bir…" in body and "Design rev…" in body
+        assert "13:00–15:00" in body and "▎14:30 " in body  # no "14:30–1"
         assert "–1 " not in body and "–1│" not in body
 
 
@@ -388,11 +397,10 @@ async def test_max_zoom_keeps_the_cursor_on_quarter_hours(app: RecordingApp) -> 
     async with app.run_test(size=(100, 35)) as pilot:
         app.set_grid_mode(True)  # the slot cursor
         grid = app.query_one(TimeGrid)
-        await pilot.press("plus", "plus", "plus", "j")
         assert grid.rows_per_hour == 4
         before = grid.cursor_time
         assert before == at("10:15")
-        await pilot.press("plus", "plus")  # 6 rows/hour can't show 10:15 (10:10), 8 can
+        await pilot.press("plus", "plus")
         assert grid.rows_per_hour == 8
         assert grid.cursor_time == before  # zooming doesn't drift (no 18:08)
         times = []
@@ -479,14 +487,16 @@ async def test_a_covered_time_moves_below_its_cover(
         assert any("14:00" in c for c in cells[:title] + cells[title + 1 :])  # still shown
 
 
-@pytest.mark.parametrize("height", [24, 40, 45, 53])
-@pytest.mark.parametrize("zooms", range(3))
+@pytest.mark.parametrize("height", [45, 84])
+@pytest.mark.parametrize("zooms", range(2))
 async def test_an_hour_fills_the_cell_between_two_hour_lines(
     app: RecordingApp, height: int, zooms: int
 ) -> None:
     sat, sun = TODAY + timedelta(days=3), TODAY + timedelta(days=4)
     async with app.run_test(size=(140, height)) as pilot:
         await pilot.press(*["plus"] * zooms)
+        grid = app.query_one(TimeGrid)
+        grid._scroll(grid.scale.row_of(9 * 60 + 45) - grid._top_row())  # 10:00 in view
         app.save_event(Event("new", "work", "Hour", at("10:00", sat), at("11:00", sat)))
         for calendar in app.calendars():
             if calendar.id != "work":  # the weekend's demo events
@@ -499,9 +509,9 @@ async def test_an_hour_fills_the_cell_between_two_hour_lines(
         )
         cell = list(range(first, end))
         assert [y for y, t in enumerate(lines) if t[xs[5] + 1] == EDGE] == cell
-        if grid.rows_per_hour >= 2:  # the lines are the top edges of the rows below them
-            ruled = [y for y, t in enumerate(lines) if t[xs[6] + 1] == HOUR_LINE]
-            assert ruled[ruled.index(first) + 1] == end
+        # The lines are the top edges of the rows below them.
+        ruled = [y for y, t in enumerate(lines) if t[xs[6] + 1] == HOUR_LINE]
+        assert ruled[ruled.index(first) + 1] == end
 
         app.set_grid_mode(True)
         app.select_date(sun)

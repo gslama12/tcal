@@ -12,7 +12,7 @@ from tcal.ui.widgets import timegrid
 from tcal.ui.widgets.timegrid import TimeGrid
 
 NOW = datetime.combine(TODAY, time(10, 50)).astimezone()
-SIZES = [(140, 45), (140, 40), (140, 24), (140, 53)]  # 2, 1.7 (uneven), 1 and 2.5 rows/hour
+SIZES = [(140, 45), (140, 24), (140, 84), (140, 160)]  # 4, 4, 4 (06:30-24:00) and 8 rows/hour
 
 
 @pytest.fixture(autouse=True)
@@ -67,12 +67,13 @@ async def test_new_events_and_clicks_use_the_hour(app: RecordingApp) -> None:
     async with app.run_test(size=SIZES[0]) as pilot:
         grid = app.query_one(TimeGrid)
         await pilot.press("v", "k", "k", "a")
-        x, y = grid._columns()[2] + 3, 1 + grid._header_height()
-        await pilot.click(TimeGrid, offset=(x, y + 2 * 8 + 2), times=2)  # 15:30
+        x = grid._columns()[2] + 3
+        y = 1 + grid._header_height() + grid.scale.row_of(13 * 60 + 30) - grid._top_row()
+        await pilot.click(TimeGrid, offset=(x, y), times=2)  # 13:30
         await pilot.pause()
         starts = [m.start for m in app.posted if isinstance(m, messages.NewEventRequested)]
-        assert starts == [at("08:00"), at("15:00")]
-        assert grid.paste_at == at("15:00")
+        assert starts == [at("08:00"), at("13:00")]
+        assert grid.paste_at == at("13:00")
 
 
 async def test_a_pick_keeps_its_place(app: RecordingApp) -> None:
@@ -92,7 +93,7 @@ async def test_half_hour_step(store: Store, write_config) -> None:
     app = RecordingApp(store, load_config())
     async with app.run_test(size=SIZES[0]) as pilot:
         grid = app.query_one(TimeGrid)
-        await pilot.press("plus", "v")  # 3 rows/hour: 10:30 starts on the 10:20 row
+        await pilot.press("plus", "v")  # 8 rows/hour
         assert grid.cursor_time == at("10:30") and label(grid) == "10:30"
         await pilot.press("j", "j")
         assert grid.cursor_time == at("11:30")

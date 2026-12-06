@@ -10,7 +10,7 @@ password_cmd = ""                      # optional shell command printing the app
 [view]
 day_start = "06:30"                    # first time shown in week view (scroll for earlier)
 day_end = "24:00"                      # last time shown in week view
-rows_per_hour = 0                      # time-grid zoom, 1..8; 0 = fit the terminal height
+rows_per_hour = 0                      # time-grid zoom, 4 or 8; 0 = fit the terminal height
 grid_step = 60                         # grid mode (v): minutes per cursor slot, 15 | 30 | 60
 week_start = "monday"                  # monday .. sunday
 default_view = "week"                  # week | month | year | schedule
