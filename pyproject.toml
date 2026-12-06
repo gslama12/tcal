@@ -2,7 +2,7 @@
 # "tcal" is taken on PyPI by an unrelated project, so the distribution is
 # tcal-tui; the import package and the command both stay `tcal`.
 name = "tcal-tui"
-version = "0.1.0"
+version = "0.1.1"
 description = "A minimal, keyboard-based TUI calendar that syncs with iCloud."
 requires-python = ">=3.11"
 authors = [{ name = "Georg Slamanig" }]
