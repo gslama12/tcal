@@ -62,11 +62,11 @@ def test_whole_hour_blocks_fill_exactly_their_cells(start: int, end: int) -> Non
 
 def test_fit_scale_limits() -> None:
     start, end = 6 * 60 + 30, 24 * 60
-    assert fit_scale(35, start, end) == TimeScale(2)
-    assert fit_scale(46, start, end) == TimeScale(2)  # 3 rows/hour needs 52.5 rows
-    assert fit_scale(53, start, end) == TimeScale(3)
-    assert fit_scale(5, start, end) == TimeScale(1)  # never below the smallest zoom
-    assert fit_scale(200, start, end) == TimeScale(8)
+    assert fit_scale(35, start, end) == TimeScale(4)  # never below the smallest zoom
+    assert fit_scale(70, start, end) == TimeScale(4)
+    assert fit_scale(139, start, end) == TimeScale(4)  # 8 rows/hour needs 140 rows
+    assert fit_scale(140, start, end) == TimeScale(8)
+    assert fit_scale(5, start, end) == TimeScale(4)
 
 
 def test_back_to_back_events_never_share_a_row() -> None:
@@ -174,12 +174,12 @@ def test_layout_bars() -> None:
 
 
 def test_overlap_shorter_than_a_row_stacks() -> None:
-    # 1 row/hour: 18:00-19:10 and 19:00-21:00 round to touching half rows but overlap 10 min.
-    qa, dinner = occ("18:00", "19:10"), occ("19:00", "21:00")
-    a, b = layout_blocks([qa, dinner], [DAY], TimeScale(1))
-    assert a.halves[1] == b.halves[0]  # the half rows only touch ...
+    # 4 rows/hour: 18:00-19:05 and 19:00-21:00 round to touching rows but overlap 5 min.
+    qa, dinner = occ("18:00", "19:05"), occ("19:00", "21:00")
+    a, b = layout_blocks([qa, dinner], [DAY], TimeScale(4))
+    assert a.bottom == b.top  # the rows only touch ...
     assert (a.depth, b.depth) == (0, 1)  # ... yet stacked
-    c, d = layout_blocks([qa, occ("19:10", "20:00")], [DAY], TimeScale(1))
+    c, d = layout_blocks([qa, occ("19:05", "20:00")], [DAY], TimeScale(4))
     assert (c.depth, d.depth) == (0, 0)  # back to back: no overlap
-    short = layout_blocks([occ("18:00", "18:10"), occ("18:10", "18:40")], [DAY], TimeScale(1))
+    short = layout_blocks([occ("18:00", "18:05"), occ("18:05", "18:20")], [DAY], TimeScale(4))
     assert [b.depth for b in short] == [0, 1]  # same row, no time overlap: still stacked

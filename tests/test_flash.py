@@ -13,7 +13,7 @@ from tcal.ui.widgets import timegrid
 from tcal.ui.widgets.timegrid import TimeGrid
 
 NOW = datetime.combine(TODAY, time(10, 15)).astimezone()
-SIZE = (140, 45)
+SIZE = (140, 84)  # 4 rows/hour: 06:30-24:00 shown
 
 
 @pytest.fixture(autouse=True)
@@ -124,9 +124,11 @@ async def test_nearest_gets_a_single_key(app: RecordingApp) -> None:
         await pilot.press("f")
         assert grid._flash is not None
         first = grid._flash.labels["a"]
+        # The cursor (10:15) is in Design review (10:00-11:30): its label, a row above.
+        assert first.occ is not None and first.occ.summary == "Design review"
         assert (first.day, first.y) == (
             2,
-            grid._header_height() + grid._cursor_row() - grid._top_row(),
+            grid._header_height() + grid._cursor_row() - grid._top_row() - 1,
         )
 
 

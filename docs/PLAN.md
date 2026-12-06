@@ -205,7 +205,7 @@ Order: 1 → (2, 3, 4 in parallel) → 5 → 6.
   focused), handled by `TcalApp.on_event_selected` / `on_new_event_requested`.
 - **T2 Keys:** new `[keys]` actions `next_event` (n) / `prev_event` (p) cycle through the events
   in view (by day, all-day first, then start time). *Removed, see NN1.*
-- **T3 Zoom:** levels 1, 2, 3, 4, 6, 8 rows/hour (3 = 20-min slots fits ~53-row grids); cursor
+- **T3 Zoom (levels now 4 and 8, MR5):** levels 1, 2, 3, 4, 6, 8 rows/hour (3 = 20-min slots fits ~53-row grids); cursor
   and scroll position are kept in minutes so they survive zoom and resize.
 - **T5 Fit (QA #1/#4–6), uneven slots superseded by MR1:** a minute belongs to the row whose start is *nearest* (ties: earlier
   row) — event tops/bottoms, hour labels, cursor and now-line all round the same way, so
@@ -899,7 +899,7 @@ Supersedes the event form (E3 ff.) and the quick-add screen (QA1, QA3): both are
   `fit_scale` now picks the largest of `ZOOMS` that shows `day_start..day_end` (at least 1);
   spare rows show earlier hours, or stay empty below 24:00 if the whole day is shorter than the
   grid (e.g. 1 row/hour in a 28-row grid). `TimeScale` lost `offset`/`aligned`/uneven slots.
-- **MR2 Half rows:** blocks are laid out in half rows (`TimeScale.halves`): top = the half row
+- **MR2 Half rows (superseded by MR5):** blocks are laid out in half rows (`TimeScale.halves`): top = the half row
   nearest the start, height = the duration in half rows (ties down, at least one row), so it never
   depends on the start; a block reaching 24:00 ends on the last line. `Block` keeps whole rows
   `top`/`bottom` plus `half_top`/`half_bottom`; the cascade compares `(half row, minute)` edges.
@@ -909,7 +909,7 @@ Supersedes the event form (E3 ff.) and the quick-add screen (QA1, QA3): both are
   The cursor slot draws rows whole. Resize mode brightens the half too. Hour lines under a `▄`
   half are hidden. Result: from 2 rows/hour every 15-min step moves the block (3 and 6 rows/hour:
   by 1 or 2 half rows); at 1 row/hour a half row is 30 min, so it moves every other step.
-- **MR4 Accent bar in half rows** (user: the full-width accent half was a "square" in the corner;
+- **MR4 Accent bar in half rows (superseded by MR5)** (user: the full-width accent half was a "square" in the corner;
   plain fill then left the bar short of the block's top/bottom). The bar's half-row cell would
   need three colours (accent, fill, what is under); compared as PNGs at 2/3 rows/hour in Tokyo
   Night and Catppuccin Latte: `▎` overshooting half a row (bar sticks out, notch in the fill),
@@ -923,3 +923,22 @@ Supersedes the event form (E3 ff.) and the quick-add screen (QA1, QA3): both are
   slot draws rows whole, so resize mode and the cursor are unaffected.
 - **MR3 Tests:** `test_block_geometry.py` (all starts 00:00–23:45 × 15–240 min × all zooms, in the
   layout and in painted cells; fit), `test_move_render.py` (J/K ×8 with a sync after each).
+- **MR5 Whole rows, zoom 4 and 8 (ui-polish, user: "items still look weird"; tested in the
+  real terminal under herdr, captures rasterized to PNG):** half rows can't look clean: a block
+  of one row's duration at an odd half (30 min at :15 at 2 rows/hour, an hour at :30 at 1) has
+  no whole row for its title, so its title row was whole under the text and `▄` after it
+  (ragged); the bar's `▖`/`▘` left a notch of the other colour beside it (a cell has two
+  colours, the half-row bar cell needs three); at 1 row/hour back-to-back and overlapping events
+  piled into unreadable clusters (Ccc 10:15 hidden under Ddd 10:45). The user's priorities: clean
+  bars and blocks, every 15-min move visible, constant height. So blocks cover whole rows
+  (`TimeScale.rows`: top = row nearest the start, height = duration in rows, at least 1) and
+  `ZOOMS` (now in `config.py`) is 4 and 8 rows/hour, where a quarter hour is 1 or 2 rows: each
+  J/K moves the block 1 or 2 rows, height never changes, no half glyphs (`LOWER_HALF`,
+  `HALF_EDGE`, `Block.half_*`/`partial` removed). Cost: the whole 06:30-24:00 no longer fits a
+  normal terminal (fit = 8 if it fits, else 4 with `day_start` on top; scroll for the rest);
+  `rows_per_hour` accepts 0, 4, 8. Back-to-back blocks of one calendar ran together into one
+  blob: a block starting on the row where another beside it ends gets a gap line (`▔` in the
+  background colour) right of its title (`_follows`). Checked in captures at 80x24, 100x35,
+  120x40, 160x50, 200x60 and on live resize (labels, hour lines and blocks line up; heights
+  match durations). Tests: `test_block_geometry.py` (rewritten for whole rows, gap line),
+  `test_move_render.py` (one row per step), `test_grid_sizes.py` (sizes + resize).

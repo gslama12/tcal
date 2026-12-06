@@ -19,7 +19,7 @@ from tcal.ui.widgets import timegrid
 from tcal.ui.widgets.timegrid import TimeGrid
 
 FRI = TODAY + timedelta(days=2)
-SIZE = (140, 45)  # 2 rows/hour, 06:30-24:00
+SIZE = (140, 84)  # 4 rows/hour, 06:30-24:00
 
 
 def at(hhmm: str, day=FRI) -> datetime:
@@ -104,9 +104,9 @@ async def test_cursor_and_clicks_pick_the_topmost_block(app: RecordingApp) -> No
         app.set_grid_mode(True)  # the slot cursor
         grid = app.query_one(TimeGrid)
         await pilot.press("l", "l")  # Fri
-        await pilot.press(*"jjjjjj")  # 13:00
+        await pilot.press(*"j" * 11)  # 10:15 -> 13:00
         assert grid.selected is not None and grid.selected.summary == "Coffee"
-        await pilot.press("j", "j")  # 14:00: only Workshop
+        await pilot.press(*"jjjj")  # 14:00: only Workshop
         assert grid.selected is not None and grid.selected.summary == "Workshop"
         xs = grid._columns()
         coffee = blocks(grid)["Coffee"]
@@ -147,12 +147,12 @@ async def test_blocks_are_translucent_with_an_accent_bar(app: RecordingApp) -> N
             return segment.text, segment.style or Style()
 
         fill = blend(work, p.background1, ALPHA)
-        char, style = cell(workshop.top + 2, x0 + 1)  # 14:00: an hour row below Coffee
+        char, style = cell(workshop.top + 4, x0 + 1)  # 14:00: an hour row below Coffee
         assert style.bgcolor and style.bgcolor.name == fill.lower()
-        assert cell(workshop.top + 2, x1 - 1)[0] == "▔"  # the hour line shows through
+        assert cell(workshop.top + 4, x1 - 1)[0] == "▔"  # the hour line shows through
         on_top = blend(personal, p.background1, ALPHA)  # Coffee over Workshop: not mixed
         assert cell(coffee.top + 1, x1 - 2)[1].bgcolor.name == on_top.lower()  # type: ignore[union-attr]
-        for row in (workshop.top + 2, workshop.bottom - 1):  # the accent bar, every row
+        for row in (workshop.top + 4, workshop.bottom - 1):  # the accent bar, every row
             char, style = cell(row, x0)
             assert char == EDGE and style.color and style.color.name == work.lower()
 

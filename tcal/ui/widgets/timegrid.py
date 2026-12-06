@@ -563,8 +563,8 @@ class TimeGrid(CalendarView):
 
     def _set_zoom(self, choice: list[int | None]) -> None:
         if choice:
-            # Keep the slot shown (grid mode) if it is a quarter hour; a level that can't show it
-            # (:20 at 3 rows/hour) doesn't move it, so zooming back returns to it.
+            # Keep the slot shown (grid mode) if it is a quarter hour; any other one isn't
+            # adopted, so zooming back returns to the remembered time.
             shown = self._cursor_slot
             if self.grid_mode and shown % SLOT_MINUTES == 0:
                 self._cursor_min = shown
