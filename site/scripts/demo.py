@@ -86,9 +86,9 @@ def type_(text: str) -> list[Step]:
     return [(character, TYPE_MS) for character in text]
 
 
-# The flash label of Sat 16:00, the slot the script jumps to. The labels go out
+# The flash label of Sat 12:00, the slot the script jumps to. The labels go out
 # by distance from the selected event; `--frames` shows them.
-FLASH_SLOT = "p"
+FLASH_SLOT = "r"
 
 SCRIPT: Sequence[Step] = (
     hold(1200)
