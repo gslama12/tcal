@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## v0.1.2
+
+A small UI fix, and tcal now also shows the other calendars of your Apple Calendar that
+live in iCloud.
 
 ### Added
 
