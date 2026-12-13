@@ -62,8 +62,23 @@ the password was not stored; use one of the other two there.
   are left out.
 - Shared calendars you may not write to are read-only: their events open, but
   cannot be edited.
+- Calendars you subscribed to in Calendar with *Location: iCloud* are listed
+  under **Other calendars**, read-only, with iCloud's name and colour. iCloud
+  keeps only their feed's address, so tcal fetches the feed itself, like a
+  [subscription](/guide/subscriptions).
 - Guests, alarms, time zones and everything else tcal does not show are kept
   when you edit an event.
 
 Calendars are created and recoloured in Apple's Calendar or on iCloud.com; tcal
 follows at the next sync.
+
+## Calendars tcal cannot see
+
+Some calendars in Apple's Calendar are not in iCloud at all, so no CalDAV client
+gets them:
+
+- **Holidays** (e.g. *Österreichische Feiertage*): Calendar adds these on each
+  device. Add the same feed as a [subscription](/guide/subscriptions#holidays).
+- **Birthdays**: made on the device from your contacts' birthdays.
+- Calendars *On My Mac* and subscriptions with *Location: On My Mac*: add the
+  latter as a [subscription](/guide/subscriptions#finding-a-feed).

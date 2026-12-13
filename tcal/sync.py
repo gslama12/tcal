@@ -6,7 +6,8 @@ conflict if the server's copy still says what the edit was based on (or already 
 what it changes): then only the etag is new, and the op is sent again with that.
 Any other provider error aborts the sync and leaves the remaining ops queued.
 Subscribed feeds (``subscriptions``, read-only) are pulled after the account; a feed
-that fails keeps its cached events and is named in the summary.
+that fails keeps its cached events and is named in the summary. The same goes for the
+account's own subscriptions (calendars subscribed to in iCloud).
 Everything a sync logs as a warning (also from the provider) ends up in
 ``SyncSummary.warnings`` (see ``tcal.synclog``).
 """
@@ -136,9 +137,11 @@ class SyncEngine:
 
     def _pull(self, summary: SyncSummary) -> None:
         start, end = self.window()
-        pulls = [(self.provider, cal) for cal in self.provider.list_calendars()]
+        found = [(self.provider, cal) for cal in self.provider.list_calendars()]
         if self.subscriptions:
-            pulls += [(self.subscriptions, cal) for cal in self.subscriptions.list_calendars()]
+            found += [(self.subscriptions, cal) for cal in self.subscriptions.list_calendars()]
+        # a feed both subscribed to in iCloud and in the config: the config's name and colour
+        pulls = list({cal.id: (provider, cal) for provider, cal in found}.values())
         self.store.upsert_calendars(cal for _, cal in pulls)
         for provider, cal in pulls:
             try:

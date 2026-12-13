@@ -132,6 +132,17 @@ tests/               pytest + pytest-asyncio, Textual pilot tests, fake provider
   targets are events (incl. all-day bars) plus each column's grid-mode slots (G3). While labels
   are up the grid's `on_key` swallows every key; a non-label key cancels and is used up (as in
   todooit).
+- Other Apple calendars (more-cals): what Calendar.app shows but tcal did not are calendars
+  outside iCloud's CalDAV home. Seen on the real account (via Calendar.app's local database;
+  the keychain was not reachable for a live PROPFIND): the iCloud store holds exactly the
+  event calendars tcal lists; the holidays calendar ("Österreichische Feiertage",
+  `calendars.icloud.com/holidays/at_de-at.ics`, same content as `at_de.ics`) is in a separate
+  on-device "Subscribed Calendars" store; Birthdays and an "On My Mac" calendar are local.
+  So: holidays are a documented `[[subscription]]` (no new setting). What CalDAV does carry,
+  subscriptions made with *Location: iCloud* (`cs:subscribed` collections with a
+  `cs:source` URL, skipped before), now become read-only subscription calendars of the
+  account (`ICloudProvider.feeds` fetches the feed; a failing one is handled like any
+  subscription). The same feed also in the config: the config's name and colour win.
 
 ## Work packages (≈ issues)
 

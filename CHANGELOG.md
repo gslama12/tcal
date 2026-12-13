@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- Calendars you subscribed to in Apple's Calendar with *Location: iCloud* now appear under
+  **Other calendars** (read-only, iCloud's name and colour), with no config needed.
+
+### Docs
+
+- Which calendars of Apple's Calendar are not in iCloud (holidays, birthdays, *On My Mac*)
+  and how to add the holiday calendar (e.g. *Österreichische Feiertage*) as a subscription.
+
 ### Fixed
 
 - Back-to-back events of the same calendar are told apart by a fainter fill on the later
