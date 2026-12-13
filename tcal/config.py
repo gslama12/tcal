@@ -154,7 +154,7 @@ def _subscriptions(values: Any) -> tuple[SubscriptionConfig, ...]:
             raise ConfigError(f"unknown setting(s) in {where}: {', '.join(sorted(unknown))}")
         if not all(isinstance(sub.get(k), str) and sub[k] for k in ("name", "url")):
             raise ConfigError(f"{where} needs a name and a url")
-        url = re.sub(r"^webcals?://", "https://", sub["url"], flags=re.IGNORECASE)
+        url = feed_url(sub["url"])
         if not url.lower().startswith(("https://", "http://")):
             raise ConfigError(f"{where}: url must be webcal://, https:// or http://")
         color = sub.get("color", APPLE_COLORS[(i - 1) % len(APPLE_COLORS)])
@@ -162,6 +162,11 @@ def _subscriptions(values: Any) -> tuple[SubscriptionConfig, ...]:
             raise ConfigError(f"{where}: color must be #RRGGBB")
         subs.append(SubscriptionConfig(sub["name"], url, color.upper()))
     return tuple(subs)
+
+
+def feed_url(url: str) -> str:
+    """A feed's URL to fetch: ``webcal://`` (or ``webcals://``) becomes ``https://``."""
+    return re.sub(r"^webcals?://", "https://", url.strip(), flags=re.IGNORECASE)
 
 
 def _section(cls: type, values: dict[str, Any]) -> Any:

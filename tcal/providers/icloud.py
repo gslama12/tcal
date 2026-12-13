@@ -7,7 +7,10 @@ The requests themselves are plain WebDAV so etags are under our control: PUT
 with If-None-Match/If-Match, DELETE with If-Match, and a 412 answer becomes a
 ConflictError. Calendar ids and event hrefs are absolute URLs on the home's
 host (iCloud sometimes answers with hrefs on caldav.icloud.com; they are
-rebased so ids stay stable). See docs/PLAN.md "iCloud notes".
+rebased so ids stay stable). Calendars subscribed to in iCloud (``cs:subscribed``
+collections) hold no events on the server, only their feed's URL (``cs:source``):
+they become read-only subscriptions whose feed is fetched like ``[[subscription]]``.
+See docs/PLAN.md "iCloud notes".
 """
 
 import logging
@@ -26,8 +29,10 @@ from lxml import etree
 
 from tcal import ics
 from tcal.colors import BLUE
-from tcal.model import Calendar, Event
+from tcal.config import feed_url
+from tcal.model import SUBSCRIPTION_PREFIX, Calendar, Event
 from tcal.providers.base import AuthError, ConflictError, ProviderError
+from tcal.providers.ics_url import IcsUrlProvider
 from tcal.tz import utc_stamp
 
 log = logging.getLogger(__name__)
@@ -35,16 +40,21 @@ log = logging.getLogger(__name__)
 ICLOUD_URL = "https://caldav.icloud.com"
 TIMEOUT = 60  # seconds; caldav's default of 10 is short for a big calendar's REPORT
 CHUNK = timedelta(days=92)  # one REPORT per ~quarter keeps answers of large calendars small
-NS = {"d": "DAV:", "c": "urn:ietf:params:xml:ns:caldav", "a": "http://apple.com/ns/ical/"}
+NS = {
+    "d": "DAV:",
+    "c": "urn:ietf:params:xml:ns:caldav",
+    "a": "http://apple.com/ns/ical/",
+    "cs": "http://calendarserver.org/ns/",
+}
 WRITE_PRIVILEGES = {"{DAV:}write", "{DAV:}write-content", "{DAV:}all"}
 _COLOR = re.compile(r"#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?|#([0-9a-fA-F]{3})")
 
 PROPFIND_CALENDARS = """<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"
-            xmlns:a="http://apple.com/ns/ical/">
+            xmlns:a="http://apple.com/ns/ical/" xmlns:cs="http://calendarserver.org/ns/">
   <d:prop>
     <d:resourcetype/><d:displayname/><d:current-user-privilege-set/>
-    <c:supported-calendar-component-set/><a:calendar-color/><a:calendar-order/>
+    <c:supported-calendar-component-set/><a:calendar-color/><a:calendar-order/><cs:source/>
   </d:prop>
 </d:propfind>"""
 
@@ -71,11 +81,15 @@ T = TypeVar("T")
 
 
 class ICloudProvider:
-    def __init__(self, client: Any, home_url: str | None = None) -> None:
+    def __init__(
+        self, client: Any, home_url: str | None = None, feeds: IcsUrlProvider | None = None
+    ) -> None:
         """``client``: a ``caldav.DAVClient`` (or a test double with the same
-        principal/propfind/report/put/delete); ``home_url`` is discovered when omitted."""
+        principal/propfind/report/put/delete); ``home_url`` is discovered when omitted;
+        ``feeds`` fetches the calendars subscribed to in iCloud."""
         self.client = client
         self._home_url = home_url
+        self.feeds = feeds or IcsUrlProvider([])
 
     @classmethod
     def connect(cls, apple_id: str, password: str, url: str = ICLOUD_URL) -> "ICloudProvider":
@@ -109,8 +123,18 @@ class ICloudProvider:
         """(sort key from calendar-order, calendar) of a PROPFIND <response>, or None
         for collections that aren't event calendars."""
         prop = _props(resp)
+        name = (prop.findtext("d:displayname", "", NS) or "").strip()
+        color = _color(prop.findtext("a:calendar-color", "", NS))
+        order = (prop.findtext("a:calendar-order", "", NS) or "").strip()
+        key = (0, int(order)) if order.isdigit() else (1, 0)
+        if prop.find("d:resourcetype/cs:subscribed", NS) is not None:
+            source = (prop.findtext("cs:source/d:href", "", NS) or "").strip()
+            if not source:
+                return None
+            url = feed_url(source)
+            return key, Calendar(SUBSCRIPTION_PREFIX + url, name or url, color, readonly=True)
         if prop.find("d:resourcetype/c:calendar", NS) is None:
-            return None  # the home itself, inbox/outbox, notifications, subscriptions
+            return None  # the home itself, inbox/outbox, notifications
         comps = {
             c.get("name") for c in prop.iterfind("c:supported-calendar-component-set/c:comp", NS)
         }
@@ -122,20 +146,21 @@ class ICloudProvider:
         }
         calendar = Calendar(
             id=href,
-            name=(prop.findtext("d:displayname", "", NS) or "").strip()
-            or href.rstrip("/").rsplit("/", 1)[-1],
-            color=_color(prop.findtext("a:calendar-color", "", NS)),
+            name=name or href.rstrip("/").rsplit("/", 1)[-1],
+            color=color,
             readonly=bool(privileges) and not privileges & WRITE_PRIVILEGES,
         )
-        order = (prop.findtext("a:calendar-order", "", NS) or "").strip()
-        return ((0, int(order)) if order.isdigit() else (1, 0)), calendar
+        return key, calendar
 
     def fetch_events(self, calendar: Calendar, start: datetime, end: datetime) -> list[Event]:
         """Every resource with an instance in [start, end), queried one quarter at a time.
 
         No <c:expand>: the server returns whole resources (master + overrides),
         which ``recurrence.expand`` expands; a series met in several quarters is kept once.
+        A calendar subscribed to in iCloud is fetched from its feed instead.
         """
+        if calendar.subscribed:
+            return self.feeds.fetch_events(calendar, start, end)
         seen: dict[str, list[Event]] = {}
         for lo, hi in _chunks(start, end):
             query = REPORT_EVENTS.format(start=utc_stamp(lo), end=utc_stamp(hi))

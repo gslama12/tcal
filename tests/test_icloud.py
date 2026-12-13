@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -10,16 +11,20 @@ import pytest
 from caldav.response import DAVResponse
 from test_ics import SERIES
 
-from tcal.model import Calendar
+from tcal.config import SubscriptionConfig
+from tcal.model import SUBSCRIPTION_PREFIX, Calendar
 from tcal.providers.base import ConflictError, ProviderError
 from tcal.providers.icloud import ICloudProvider
+from tcal.providers.ics_url import IcsUrlProvider
+from tcal.store import Store
+from tcal.sync import SyncEngine
 
 HOME = "https://p42-caldav.icloud.com/123/calendars/"
 VIENNA = ZoneInfo("Europe/Vienna")
 
 CALENDARS_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <multistatus xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"
-             xmlns:A="http://apple.com/ns/ical/">
+             xmlns:A="http://apple.com/ns/ical/" xmlns:CS="http://calendarserver.org/ns/">
   <response><href>/123/calendars/</href>
     <propstat><prop><resourcetype><collection/></resourcetype></prop>
     <status>HTTP/1.1 200 OK</status></propstat></response>
@@ -46,6 +51,19 @@ CALENDARS_XML = """<?xml version="1.0" encoding="UTF-8"?>
       <displayname>Reminders</displayname>
       <C:supported-calendar-component-set><C:comp name="VTODO"/></C:supported-calendar-component-set>
     </prop><status>HTTP/1.1 200 OK</status></propstat></response>
+  <response><href>/123/calendars/holidays/</href>
+    <propstat><prop>
+      <resourcetype><collection/><CS:subscribed/></resourcetype>
+      <displayname>Feiertage</displayname>
+      <A:calendar-color>#0088FFFF</A:calendar-color>
+      <CS:source><href>webcal://calendars.icloud.com/holidays/at_de.ics/</href></CS:source>
+      <current-user-privilege-set><privilege><read/></privilege></current-user-privilege-set>
+    </prop><status>HTTP/1.1 200 OK</status></propstat>
+    <propstat><prop><C:supported-calendar-component-set/></prop>
+    <status>HTTP/1.1 404 Not Found</status></propstat></response>
+  <response><href>/123/calendars/no-source/</href>
+    <propstat><prop><resourcetype><collection/><CS:subscribed/></resourcetype></prop>
+    <status>HTTP/1.1 200 OK</status></propstat></response>
   <response><href>/123/calendars/inbox/</href>
     <propstat><prop><resourcetype><collection/><C:schedule-inbox/></resourcetype></prop>
     <status>HTTP/1.1 200 OK</status></propstat></response>
@@ -97,6 +115,9 @@ def icloud(client: FakeClient) -> ICloudProvider:
 
 
 WORK = Calendar(HOME + "work/", "Work", "#FF2968")
+FEED_URL = "https://calendars.icloud.com/holidays/at_de.ics/"
+HOLIDAYS = Calendar(SUBSCRIPTION_PREFIX + FEED_URL, "Feiertage", "#0088FF", readonly=True)
+FEED = (Path(__file__).parent / "fixtures" / "holidays.ics").read_bytes()
 
 
 def test_list_calendars(icloud: ICloudProvider, client: FakeClient) -> None:
@@ -104,9 +125,35 @@ def test_list_calendars(icloud: ICloudProvider, client: FakeClient) -> None:
     assert [(c.name, c.color, c.readonly) for c in cals] == [
         ("Shared", "#1BADF8", True),
         ("Work", "#FF2968", False),
+        ("Feiertage", "#0088FF", True),  # subscribed to in iCloud: its feed, read-only
     ]
     assert cals[1].id == WORK.id
+    assert cals[2] == HOLIDAYS and cals[2].subscribed
     assert client.requests[0][:3] == ("PROPFIND", HOME, {"Depth": "1"})
+    assert "<cs:source/>" in client.requests[0][3]
+
+
+def test_icloud_subscription_is_fetched_from_its_feed(client: FakeClient) -> None:
+    fetched: list[str] = []
+
+    def fetch(url: str) -> bytes:
+        fetched.append(url)
+        return FEED
+
+    icloud = ICloudProvider(client, home_url=HOME, feeds=IcsUrlProvider([], fetch))
+    start, end = datetime(2026, 1, 1, tzinfo=VIENNA), datetime(2027, 1, 1, tzinfo=VIENNA)
+    events = icloud.fetch_events(HOLIDAYS, start, end)
+    assert fetched == [FEED_URL] and not client.requests  # no REPORT on the server
+    assert events and {e.calendar_id for e in events} == {HOLIDAYS.id}
+
+
+def test_sync_prefers_the_configured_subscription_of_the_same_feed(client: FakeClient) -> None:
+    icloud = ICloudProvider(client, home_url=HOME, feeds=IcsUrlProvider([], lambda _: FEED))
+    configured = IcsUrlProvider([SubscriptionConfig("Mine", FEED_URL, "#BF616A")], lambda _: FEED)
+    store = Store(":memory:")
+    summary = SyncEngine(icloud, store, subscriptions=configured).sync()
+    subscribed = [(c.name, c.color) for c in store.calendars() if c.subscribed]
+    assert subscribed == [("Mine", "#BF616A")] and summary.calendars == 3
 
 
 def test_fetch_events(icloud: ICloudProvider, client: FakeClient) -> None:
