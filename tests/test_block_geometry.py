@@ -2,15 +2,16 @@
 didn't move, a 07:30-08:15 one changed height; half rows looked ragged). Exhaustive over
 start minutes, durations and zoom levels, in the layout and in the painted cells."""
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 import pytest
 from rich.color import Color
 
-from tcal.colors import GREEN
+from tcal.colors import BLUE, GREEN
 from tcal.model import Event, Occurrence
 from tcal.tz import local_zone
-from tcal.ui.theme import EDGE, TOKYO_NIGHT, event_colors
+from tcal.ui.theme import EDGE, FOLLOW_ALPHA, TOKYO_NIGHT, event_colors
 from tcal.ui.timelayout import ZOOMS, TimeScale, fit_scale, layout_blocks
 from tcal.ui.timepaint import HOUR_LINE, GridFrame, paint
 
@@ -21,10 +22,10 @@ WIDTH = 30  # one day column: dividers at 6 and 30
 FILL = Color.parse(event_colors(GREEN, TOKYO_NIGHT, False)[0])
 
 
-def occ(start: int, minutes: int, uid: str = "") -> Occurrence:
+def occ(start: int, minutes: int, uid: str = "", cal: str = "cal") -> Occurrence:
     s = datetime.combine(DAY, datetime.min.time(), local_zone()) + timedelta(minutes=start)
     e = s + timedelta(minutes=minutes)
-    return Occurrence(Event(uid or f"e{start}", "cal", "x", s, e), s, e)
+    return Occurrence(Event(uid or f"e{start}", cal, "x", s, e), s, e)
 
 
 def rows(scale: TimeScale, start: int, minutes: int) -> tuple[int, int]:
@@ -122,16 +123,41 @@ def test_accent_bar_runs_from_top_to_bottom(rph: int, start: int, minutes: int) 
         assert (bar.text, bar.style.color) == (EDGE, Color.parse(GREEN))
 
 
-def test_back_to_back_blocks_have_a_line_between_them() -> None:
-    """Events of one calendar back to back would run together: the lower one's top row
-    carries a gap line (in the background colour) right of its title."""
-    scale = TimeScale(4)
-    f = frame(scale, occ(10 * 60 + 15, 30, "a"), occ(10 * 60 + 45, 30, "b"))
+def fill_at(lines: list, row: int) -> Color | None:
+    """The fill of the cell right of the text on grid ``row``."""
+    (cell,) = lines[row].crop(WIDTH - 2, WIDTH - 1).simplify()
+    assert cell.text == " " and cell.style is not None
+    return cell.style.bgcolor
+
+
+@pytest.mark.parametrize("rph", ZOOMS)
+def test_back_to_back_blocks_alternate_their_tone(rph: int) -> None:
+    """Events of one calendar back to back would run together (user: "the weird top
+    bar of the lower item"): each block right below one of the same colour gets the
+    fainter fill, alternating down a chain; whole rows, no line glyphs."""
+    scale = TimeScale(rph)
+    f = frame(scale, occ(600, 15, "a"), occ(615, 30, "b"), occ(645, 15, "c"), occ(660, 60, "d"))
     lines = paint(f, WIDTH + 1, f.header + scale.total_rows)[f.header :]
-    gap = lines[43].crop(WIDTH - 2, WIDTH - 1).simplify()
-    (cell,) = gap
-    assert cell.text == HOUR_LINE and cell.style is not None
-    assert cell.style.color == Color.parse(TOKYO_NIGHT.background1)
-    assert cell.style.bgcolor == FILL
-    (top,) = lines[41].crop(WIDTH - 2, WIDTH - 1).simplify()  # a block alone: plain top
-    assert top.text == " "
+    faint = Color.parse(event_colors(GREEN, TOKYO_NIGHT, False, FOLLOW_ALPHA)[0])
+    tones = [FILL, faint, FILL, faint]
+    for block, tone in zip(f.blocks, tones, strict=True):
+        for row in range(block.top, block.bottom):
+            assert fill_at(lines, row) == tone
+            (bar,) = lines[row].crop(7, 8).simplify()
+            assert bar.text == EDGE
+    assert HOUR_LINE not in "".join(lines[f.blocks[1].top].text)
+
+
+def test_tone_only_where_needed() -> None:
+    """Other calendars, a selected neighbour and a gap keep the normal fill."""
+    scale = TimeScale(4)
+    other = occ(630, 30, "o", "cal2")
+    colors = {"cal": GREEN, "cal2": BLUE}
+    f = replace(frame(scale, occ(600, 30, "a"), other, occ(720, 30, "g")), color=colors.__getitem__)
+    lines = paint(f, WIDTH + 1, f.header + scale.total_rows)[f.header :]
+    blue = Color.parse(event_colors(BLUE, TOKYO_NIGHT, False)[0])
+    assert [fill_at(lines, b.top) for b in f.blocks] == [FILL, blue, FILL]
+    upper, lower = occ(600, 30, "a"), occ(630, 30, "b")
+    f = replace(frame(scale, upper, lower), selected=upper)
+    lines = paint(f, WIDTH + 1, f.header + scale.total_rows)[f.header :]
+    assert fill_at(lines, f.blocks[1].top) == FILL

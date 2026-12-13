@@ -938,7 +938,16 @@ Supersedes the event form (E3 ff.) and the quick-add screen (QA1, QA3): both are
   normal terminal (fit = 8 if it fits, else 4 with `day_start` on top; scroll for the rest);
   `rows_per_hour` accepts 0, 4, 8. Back-to-back blocks of one calendar ran together into one
   blob: a block starting on the row where another beside it ends gets a gap line (`▔` in the
-  background colour) right of its title (`_follows`). Checked in captures at 80x24, 100x35,
+  background colour) right of its title (`_follows`; superseded by MR6). Checked in captures at 80x24, 100x35,
   120x40, 160x50, 200x60 and on live resize (labels, hour lines and blocks line up; heights
   match durations). Tests: `test_block_geometry.py` (rewritten for whole rows, gap line),
   `test_move_render.py` (one row per step), `test_grid_sizes.py` (sizes + resize).
+- **MR6 Touching events (touch-fix, user: "the weird top bar of the lower item"):** MR5's gap
+  line (`▔` in the background colour right of the lower block's title) started after the text,
+  ran only partly across and also showed between different calendars. A cell can't hold both a
+  title glyph and a line, and a full-width line on its own row would cost short blocks their
+  time line. Compared as PNGs (pilot paint + herdr capture, Tokyo Night and Catppuccin Latte,
+  4 and 8 rows/hour, selected/cursor/side-by-side), the alternatives were a spacer row with the
+  line and a fainter fill. Chosen: a block right below one of the same colour (same day,
+  beside it, neither selected) gets the fill at `FOLLOW_ALPHA` (0.18 instead of 0.3), alternating
+  down a chain (`_faint`). No glyphs, the bar stays continuous, text and heights unchanged.

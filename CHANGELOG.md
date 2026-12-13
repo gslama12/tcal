@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Back-to-back events of the same calendar are told apart by a fainter fill on the later
+  one (alternating down a chain) instead of a thin line that started after its title and
+  only ran part of the way across. Their text and accent bars are unchanged, and events of
+  different calendars or next to a selected event look as before.
+
 ## v0.1.1
 
 Bug fix release for the week grid.

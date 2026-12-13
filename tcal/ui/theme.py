@@ -85,6 +85,7 @@ LIGHT = {"catppuccin-latte"}
 # background, an accent bar in the full colour on the left, text in a tint of it;
 # the selected event is filled with the full colour.
 ALPHA = 0.3
+FOLLOW_ALPHA = 0.18  # an event right below one of the same colour: a fainter fill
 EDGE = "▎"
 TINT = 0.45  # text: the calendar colour mixed this far toward white (light themes: black)
 MIN_CONTRAST = 4.5  # of tinted text; colours needing it are mixed further
@@ -133,11 +134,13 @@ def tint(color: str, fill: str, palette: Palette) -> str:
     return next((c for c in steps if contrast(c, fill) >= MIN_CONTRAST), toward)
 
 
-def event_colors(color: str, palette: Palette, selected: bool) -> tuple[str, str]:
-    """(fill, text) of an event in a calendar's ``color``."""
+def event_colors(
+    color: str, palette: Palette, selected: bool, alpha: float = ALPHA
+) -> tuple[str, str]:
+    """(fill, text) of an event in a calendar's ``color`` (``alpha``: the fill's opacity)."""
     if selected:
         return color, WHITE if contrast(WHITE, color) >= MIN_WHITE_CONTRAST else BLACK
-    fill = blend(color, palette.background1, ALPHA)
+    fill = blend(color, palette.background1, alpha)
     return fill, tint(color, fill, palette)
 
 
