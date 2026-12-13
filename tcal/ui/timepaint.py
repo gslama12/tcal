@@ -16,7 +16,7 @@ from textual.strip import Strip
 from tcal.model import Occurrence
 from tcal.ui.canvas import Canvas, style
 from tcal.ui.state import Edge
-from tcal.ui.theme import EDGE, Palette, blend, event_colors
+from tcal.ui.theme import ALPHA, EDGE, FOLLOW_ALPHA, Palette, blend, event_colors
 from tcal.ui.timelayout import Bar, Block, TimeScale, sub_columns
 from tcal.ui.widgets.base import fit
 
@@ -256,9 +256,11 @@ def _grid(canvas: Canvas, f: GridFrame, bottom: int) -> None:
     empty = [list(chars) for chars in canvas.chars]  # the grid without events
     for block in f.blocks:
         _gaps(canvas, f, block, bottom)
+    faint = _faint(f)
     for index, block in enumerate(f.blocks):
         rows = _text_rows(f, index, bottom)
-        _block(canvas, f, block, bottom, empty, rows, *_lines(f, block, len(rows)))
+        lines = _lines(f, block, len(rows))
+        _block(canvas, f, block, bottom, empty, index in faint, rows, *lines)
     _hidden(canvas, f, bottom)
 
 
@@ -377,6 +379,7 @@ def _block(
     block: Block,
     bottom: int,
     empty: list[list[str]],
+    faint: bool,
     rows: list[int],
     texts: list[str],
     titles: int,
@@ -385,20 +388,19 @@ def _block(
     any event below so colours never mix: hour and now lines show through faintly,
     an accent bar in the calendar colour marks its left edge (the selected block is
     all in that colour), ``texts`` go on ``rows`` (the first ``titles`` of them in bold).
-    The cursor slot covers it: there only its text and its accent bar are kept. A block
-    that starts where another one ends has a gap line along its top (``_follows``)."""
+    The cursor slot covers it: there only its text and its accent bar are kept. A
+    ``faint`` block has a fainter fill (``_faint``)."""
     first, last = max(block.top, f.top), min(block.bottom, bottom)
     if first >= last:
         return
     p = f.palette
     selected = f.selected in block.occs
     color = f.color(_shown(f, block).calendar_id)
-    colors = event_colors(color, p, selected)
+    colors = event_colors(color, p, selected, FOLLOW_ALPHA if faint else ALPHA)
     cursor_rows = f.cursor_rows if f.days[block.day] == f.day else range(0)
     x0, x1 = sub_columns(block, f.xs)
     lines = dict(zip(rows, texts, strict=False))
     title_rows = rows[:titles]
-    gap = _follows(f, block)
     for row in range(first, last):
         y = f.header + row - f.top
         at_cursor = row in cursor_rows
@@ -418,24 +420,32 @@ def _block(
         canvas.text(y, x0, x1, text)
         for x in range(x0, min(x1, x0 + cell_len(text))):
             canvas.styles[y][x] = style(fg, bg, bold=row in title_rows)
-        if gap and row == block.top and not at_cursor:
-            for x in range(x0 + cell_len(text), x1):
-                if canvas.chars[y][x] == " ":
-                    canvas.chars[y][x] = HOUR_LINE
-                    canvas.styles[y][x] = style(p.background1, bg)
         if x1 - x0 >= 3 and (at_cursor or not selected):
             edge = CURSOR_EDGE if selected else EDGE
             canvas.text(y, x0, x0 + 1, edge, style(color, bg, bold=True))
 
 
-def _follows(f: GridFrame, block: Block) -> bool:
-    """Whether ``block`` starts on the row where another block beside it ends: back to
-    back, events of one calendar would run together without a line between them."""
-    x0, x1 = sub_columns(block, f.xs)
-    return any(
-        b.day == block.day and b.bottom == block.top and _meet(sub_columns(b, f.xs), (x0, x1))
-        for b in f.blocks
-    )
+def _faint(f: GridFrame) -> set[int]:
+    """Indexes of the blocks drawn with a fainter fill: back to back, events of one
+    colour would run together, so a block right below one of its colour (starting on
+    the row where that one ends, beside it) alternates its tone; selected blocks have
+    the full colour and need none."""
+    colour = [f.color(_shown(f, b).calendar_id) for b in f.blocks]
+    selected = [f.selected in b.occs for b in f.blocks]
+    faint: set[int] = set()
+    for i in sorted(range(len(f.blocks)), key=lambda i: f.blocks[i].top):
+        b = f.blocks[i]
+        if not selected[i] and any(
+            a.day == b.day
+            and a.bottom == b.top
+            and colour[j] == colour[i]
+            and not selected[j]
+            and j not in faint
+            and _meet(sub_columns(a, f.xs), sub_columns(b, f.xs))
+            for j, a in enumerate(f.blocks)
+        ):
+            faint.add(i)
+    return faint
 
 
 def _meet(a: tuple[int, int], b: tuple[int, int]) -> bool:
