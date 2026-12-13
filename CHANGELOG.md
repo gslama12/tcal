@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Calendars you subscribed to in Apple's Calendar with *Location: iCloud* now appear under
+  **Other calendars** (read-only, iCloud's name and colour), with no config needed.
+
+### Docs
+
+- Which calendars of Apple's Calendar are not in iCloud (holidays, birthdays, *On My Mac*)
+  and how to add the holiday calendar (e.g. *Österreichische Feiertage*) as a subscription.
+
 ## v0.1.1
 
 Bug fix release for the week grid.
